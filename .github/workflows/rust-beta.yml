@@ -13,6 +13,10 @@ on:
       - '.vscode/**'
       - '.gitignore'
       - '.gitattributes'
+      # The Cloudflare Worker: built and deployed by worker-*.yml, never into the image
+      # (.dockerignore keeps cloudflare/ out of the context as well).
+      - 'cloudflare/**'
+      - '.github/workflows/worker-*.yml'
   # By hand, from any branch - which publishes the beta tags, never prod's: nobody means to
   # publish the release by pressing a button on a working branch.
   workflow_dispatch:

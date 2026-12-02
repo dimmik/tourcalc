@@ -14,6 +14,11 @@ pub struct Unpack {
     tar: Vec<u8>,
     done: bool,
     pub files: usize,
+    /// The next file's name, when the archive gave it in an entry of its own: a path too long
+    /// for the header's 100 + 155 bytes comes before its file as a pax record (`x`, `path=`) or
+    /// a GNU long name (`L`). Without this such a file would be read under a cut-off name - or
+    /// skipped - without a word.
+    long_name: Option<String>,
 }
 
 impl Default for Unpack {
@@ -25,6 +30,7 @@ impl Default for Unpack {
             tar: Vec::new(),
             done: false,
             files: 0,
+            long_name: None,
         }
     }
 }
@@ -90,19 +96,49 @@ impl Unpack {
                 break;
             }
             let kind = head[156];
-            if kind == b'0' || kind == 0 {
-                let prefix = text(345..500);
-                let name = if prefix.is_empty() { text(0..100) } else { format!("{prefix}/{}", text(0..100)) };
-                if let Some((_, path)) = name.split_once('/') {
-                    self.files += 1;
-                    file(path, &self.tar[at + 512..at + 512 + size])?;
+            let data = &self.tar[at + 512..at + 512 + size];
+            match kind {
+                b'0' | 0 => {
+                    let name = self.long_name.take().unwrap_or_else(|| {
+                        let prefix = text(345..500);
+                        if prefix.is_empty() { text(0..100) } else { format!("{prefix}/{}", text(0..100)) }
+                    });
+                    if let Some((_, path)) = name.split_once('/') {
+                        self.files += 1;
+                        file(path, data)?;
+                    }
                 }
+                b'x' => self.long_name = pax_path(data),
+                b'L' => self.long_name = Some(String::from_utf8_lossy(data).trim_end_matches('\0').to_owned()),
+                // Directories, the global pax header (`g`, git's commit id) and the rest:
+                // nothing to read, and the name waiting is for a file, not for them.
+                _ => {}
             }
             at += whole;
         }
         self.tar.drain(..at);
         Ok(())
     }
+}
+
+/// `path` from a pax extended header: records `<length> <key>=<value>\n`, the length counting
+/// the whole record.
+fn pax_path(data: &[u8]) -> Option<String> {
+    let mut rest = data;
+    while !rest.is_empty() {
+        let space = rest.iter().position(|b| *b == b' ')?;
+        let len: usize = std::str::from_utf8(&rest[..space]).ok()?.parse().ok()?;
+        if len <= space || len > rest.len() {
+            return None;
+        }
+        let record = &rest[space + 1..len];
+        let record = record.strip_suffix(b"\n").unwrap_or(record);
+        if let Some(path) = record.strip_prefix(b"path=") {
+            return Some(String::from_utf8_lossy(path).into_owned());
+        }
+        rest = &rest[len..];
+    }
+    None
 }
 
 /// The gzip header's length, once `h` holds all of it.

@@ -163,6 +163,14 @@ impl Tours {
         std::mem::take(&mut locked(&self.core.inner).changed)
     }
 
+    /// Changes taken by [`drain_changed`](Self::drain_changed) that could not be listed:
+    /// before anything changed since, so that a later change still wins.
+    pub fn put_back(&self, mut changes: Vec<(String, Option<String>)>) {
+        let mut i = locked(&self.core.inner);
+        changes.append(&mut i.changed);
+        i.changed = changes;
+    }
+
     /// A tour's JSON as it is kept - for the commit.
     pub fn json_of(&self, id: &str) -> Option<String> {
         self.core.sql

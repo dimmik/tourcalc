@@ -179,7 +179,10 @@ impl DurableObject for Store {
         let storage = self.state.storage();
         let outcome = self.commit(&app, &pending).await;
         let written = app.tours.written().clone();
-        let mut w = locked(&written);
+        // The storage first, the help page's fields after: `written` is a std mutex, and one
+        // held across an `await` is one another event could ask for meanwhile - which on wasm
+        // is a panic, not a wait. (Input gates hold events back during storage calls today;
+        // nothing here should depend on that.)
         match outcome {
             Ok((head, done)) => {
                 // Only what was written: a change made meanwhile has a newer counter and waits.
@@ -190,22 +193,25 @@ impl DurableObject for Store {
                 storage.put("head", &head).await?;
                 storage.put("last-written", &at).await?;
                 storage.delete("last-error").await?;
-                w.pending = now.len();
-                w.head = Some(head);
-                w.last_written = Some(at);
-                w.last_error = None;
-                w.next_write_at = None;
+                let mut next = None;
                 if !now.is_empty() {
                     // Left over from a long write: next soon. Changed meanwhile: as usual.
                     let after = if done.len() < pending.len() { NEXT_BATCH_AFTER } else { WRITE_AFTER };
                     storage.set_alarm(after).await?;
-                    w.next_write_at = Some(Date::now().as_millis() as f64 + after.as_millis() as f64);
+                    next = Some(Date::now().as_millis() as f64 + after.as_millis() as f64);
                 }
+                let mut w = locked(&written);
+                w.pending = now.len();
+                w.head = Some(head);
+                w.last_written = Some(at);
+                w.last_error = None;
+                w.next_write_at = next;
             }
             Err(e) => {
                 let message = e.to_string();
                 storage.put("last-error", &message).await?;
                 storage.set_alarm(WRITE_AFTER).await?;
+                let mut w = locked(&written);
                 w.last_error = Some(message);
                 w.next_write_at = Some(Date::now().as_millis() as f64 + WRITE_AFTER.as_millis() as f64);
             }
@@ -336,22 +342,41 @@ impl Store {
             return Ok(());
         }
         let storage = self.state.storage();
-        let mut pending = self.pending().await;
-        let mut counter: u64 = storage.get("counter").await.ok().flatten().unwrap_or(0);
-        for (path, id) in changes {
-            counter += 1;
-            pending.insert(path, (id, counter));
+        let listed = async {
+            let mut pending = self.pending().await;
+            let mut counter: u64 = storage.get("counter").await.ok().flatten().unwrap_or(0);
+            for (path, id) in changes.iter().cloned() {
+                counter += 1;
+                pending.insert(path, (id, counter));
+            }
+            storage.put("counter", counter).await?;
+            storage.put("pending", &pending).await?;
+            let mut next = None;
+            if storage.get_alarm().await?.is_none() {
+                storage.set_alarm(WRITE_AFTER).await?;
+                next = Some(Date::now().as_millis() as f64 + WRITE_AFTER.as_millis() as f64);
+            }
+            Ok::<_, Error>((pending.len(), next))
         }
-        storage.put("counter", counter).await?;
-        storage.put("pending", &pending).await?;
-        let written = app.tours.written().clone();
-        let mut w = locked(&written);
-        w.pending = pending.len();
-        if storage.get_alarm().await?.is_none() {
-            storage.set_alarm(WRITE_AFTER).await?;
-            w.next_write_at = Some(Date::now().as_millis() as f64 + WRITE_AFTER.as_millis() as f64);
+        .await;
+        match listed {
+            Ok((waiting, next)) => {
+                // After the awaits, not across them (see `alarm`).
+                let written = app.tours.written().clone();
+                let mut w = locked(&written);
+                w.pending = waiting;
+                if next.is_some() {
+                    w.next_write_at = next;
+                }
+                Ok(())
+            }
+            Err(e) => {
+                // Not lost: the tours are in SQLite, but the branch would learn of them only at
+                // their next change. Back on the list, for the next request or alarm to keep.
+                app.tours.put_back(changes);
+                Err(e)
+            }
         }
-        Ok(())
     }
 
     /// The object dropped as a failure drops it - `ctx.abort()`, or a panic with `?panic`: what

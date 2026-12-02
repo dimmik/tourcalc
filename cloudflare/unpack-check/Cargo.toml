@@ -1,0 +1,14 @@
+# The Worker's tarball reader (`../worker/src/unpack.rs`) tried on real archives, natively:
+# the Worker crate itself builds only for wasm.
+#
+#     python3 cloudflare/unpack-check/make.py
+#     cd cloudflare/unpack-check && cargo run -q -- data/pax.tar.gz data/gnu.tar.gz data/ustar.tar.gz
+#
+# Every archive must give three files, the long path whole (213 characters for pax and GNU).
+[package]
+name = "unpack-check"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+miniz_oxide = "0.8"
