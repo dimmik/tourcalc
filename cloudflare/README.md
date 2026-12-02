@@ -60,7 +60,8 @@
   VAPID — свои у Worker-а (`cf-vapid-gen.py`, секреты `PushNotificationPrivateKey` /
   `PublicKey`), контакт — адрес сайта. Подписка, которую push-служба объявила ушедшей (404,
   410), удаляется. Проверка без браузера — [`push-check.py`](push-check.py): подписки на
-  httpbin 201 и 410.
+  httpbin 201 и 410; на телефоне — тур под своим кодом от [`push-tour.py`](push-tour.py)
+  (02.12 пришло и с Worker-а, и с беты, где сервер отправляет тем же `notify_with`).
 - **Не работает здесь:** `wakeup` не ждёт; нет перенаправления текстовых браузеров и заголовков
   кэша из `main`.
 - **Настройки:** секреты `MasterKey`, `AuthPrivateECDSAKey`, `STORE_KEY`,
