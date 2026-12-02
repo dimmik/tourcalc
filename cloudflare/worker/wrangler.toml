@@ -10,7 +10,7 @@ compatibility_date = "2026-10-01"
 workers_dev = true
 # Its own address (dimmik.org's DNS is on Cloudflare since 02.12.2026): Cloudflare keeps the
 # DNS record and the certificate itself. The main address since 02.12.2026; tc.dimmik.org stays
-# on the droplet until it is stopped (planned 11.01.2027), then points here too.
+# on the droplet until 11.01.2027 (planned), then points here too; the droplet itself stays.
 routes = [{ pattern = "tc-cf.dimmik.org", custom_domain = true }]
 
 [build]
