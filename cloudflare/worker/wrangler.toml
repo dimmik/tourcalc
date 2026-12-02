@@ -3,6 +3,9 @@ name = "tc-proto"
 main = "build/worker/shim.mjs"
 compatibility_date = "2026-10-01"
 workers_dev = true
+# Its own address (dimmik.org's DNS is on Cloudflare since 02.12.2026): Cloudflare keeps the
+# DNS record and the certificate itself. For now beside prod's tc.dimmik.org, not instead.
+routes = [{ pattern = "tc-cf.dimmik.org", custom_domain = true }]
 
 [build]
 command = "cargo install -q worker-build --version 0.8.7 --locked && worker-build --release"

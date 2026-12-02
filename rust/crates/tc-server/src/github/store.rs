@@ -736,8 +736,9 @@ impl Inner {
 }
 
 /// What a list needs of a tour - its name, who it belongs to, its dates and flags - without
-/// people, spendings, currencies or the menu.
-fn stub(tour: &Tour) -> Tour {
+/// people, spendings, currencies or the menu. Public for the Cloudflare Worker's store, which
+/// keeps the same in memory (`cloudflare/worker/src/tours.rs`).
+pub fn stub(tour: &Tour) -> Tour {
     let mut s = tour.clone();
     s.persons.clear();
     s.spendings.clear();

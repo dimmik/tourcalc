@@ -212,6 +212,17 @@
   Worker не запускает) — `#[allow(clippy::disallowed_methods)]` с причиной. Тесты и
   `main.rs` не проверяются — в них можно как угодно. — `tc-server/src/clock.rs`,
   `cloudflare/worker`.
+- **В Worker-е туры читаются из SQLite объекта синхронно — и только поэтому его хранилище
+  отвечает серверному `TourStore`.** Методы трейта — `async` с `Send`-фьючерсами
+  (`#[async_trait]`), а ожидание JS-промиса (`storage.get`) — не `Send`: тур, которого нет в
+  памяти, через key-value API объекта внутри трейта не прочитать. `ctx.storage.sql.exec` в
+  Durable Object синхронный, и `SqlStorage` в workers-rs помечен `Send + Sync` — читаем им.
+  Отсюда же: **часы Worker-а стоят, пока нет ввода-вывода** — `Date.now()` до и после чтения
+  тысяч строк SQL даёт 0 мс; время подъёма из SQLite мерить снаружи. —
+  `cloudflare/worker/src/tours.rs`, `lib.rs` (`app`).
+- **Cloudflare отвечает 403 на запросы с агентом `Python-urllib`** — на `workers.dev` и на
+  своём домене, до Worker-а дело не доходит. Скрипты проверок задают свой `User-Agent`
+  (`cloudflare/load-test.py`). Выглядит как неверный мастер-ключ, но это не он.
 
 ## Клиент: сохранение, очередь, устройство
 

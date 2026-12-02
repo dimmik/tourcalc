@@ -23,6 +23,8 @@ serde_json = "1"
 # The branch's archive, read when the object starts with nothing: gzip, as the server's
 # sealing already deflates with it.
 miniz_oxide = "0.8"
+# The archive read as it downloads (`Response::stream`).
+futures-util = { version = "0.3", default-features = false }
 # Randomness in a Worker comes from `crypto.getRandomValues`.
 getrandom = { version = "0.2", features = ["js"] }
 
