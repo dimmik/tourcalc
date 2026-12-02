@@ -19,6 +19,12 @@
 //! - **subscriptions to push** are rows in the same SQLite and the file `s` in the branch, as
 //!   the server's GitHub store keeps them; notifications go out with `fetch` ([`push`]).
 //!
+//! What `tc-server`'s `main` puts around the router, the Worker does as well: the cache headers,
+//! `x-tourcalc-version` and CORS are the same code (`tc_server::layers`); a text browser asking
+//! for one of the app's pages is sent to the text pages here, before the object; and a panic,
+//! which on this target cannot be caught and leaves its request with no answer, is a 504 after
+//! [`ANSWER_WITHIN`] (the object itself is made again for the next request).
+//!
 //! `POST /seed` (with the master key) adds tours from a seed file - the format `tc-server
 //! import` reads. `POST /crash` (with the master key) drops the object as a failure would - how
 //! a restart between a save and its commit is tried.
@@ -39,15 +45,62 @@ use tower::ServiceExt;
 use worker::wasm_bindgen::JsValue;
 use worker::*;
 
+/// How long the object has to answer. A panic cannot be caught here (`panic = "abort"`, as
+/// on every wasm build with a stable compiler): the instance is made again for the next
+/// request, but the request it happened in is never answered, and a browser waits minutes for
+/// it. The slowest legitimate answer is the first one from an object starting from the branch
+/// - 4.6 s with more than prod has (`cloudflare/README.md`).
+const ANSWER_WITHIN: std::time::Duration = std::time::Duration::from_secs(30);
+
 #[event(fetch)]
 async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
+    // The app's own pages come here (`run_worker_first`) only to be looked at: a text browser
+    // is sent to the text pages, which is what `main` does, and anybody else gets the app.
+    let path = req.path();
+    if is_an_app_page(&path) {
+        if let Some(target) = text_browser_target(&req, &env, &path) {
+            let mut to = req.url()?;
+            to.set_path(&target);
+            to.set_query(None);
+            // Temporary: whether a reader wants the text pages is not something to write
+            // into their cache for good.
+            return Response::redirect_with_status(to, 307);
+        }
+        return env.assets("ASSETS")?.fetch_request(req).await;
+    }
+
     // One object, one server: the one place the tours are, and the one writer. Another name
     // (`STORE_OBJECT`) is an object with nothing in it - how a start from the branch is tried.
     // `tours` since the store moved to SQL (the object before, `server`, kept them as
     // key-value pairs; its branch has them all, and the new one starts from it).
     let name = env.var("STORE_OBJECT").map(|v| v.to_string()).unwrap_or_else(|_| "tours".into());
     let stub = env.durable_object("STORE")?.id_from_name(&name)?.get_stub()?;
-    stub.fetch_with_request(req).await
+    let answer = std::pin::pin!(stub.fetch_with_request(req));
+    let limit = std::pin::pin!(Delay::from(ANSWER_WITHIN));
+    match futures_util::future::select(answer, limit).await {
+        futures_util::future::Either::Left((answer, _)) => answer,
+        futures_util::future::Either::Right(_) => {
+            console_error!("no answer from the object in {} s: {path}", ANSWER_WITHIN.as_secs());
+            Response::error("The server did not answer in time", 504)
+        }
+    }
+}
+
+/// The app's pages - what `run_worker_first` routes here besides the server's own paths.
+fn is_an_app_page(path: &str) -> bool {
+    path == "/" || path == "/tourlist" || path.starts_with("/tour/") || path.starts_with("/goto/")
+}
+
+/// Where a text browser asking for this page goes, if it is one: `main`'s rule
+/// (`TextBrowserRedirectEnabled`, `TextBrowserAgents`, with the same defaults).
+fn text_browser_target(req: &Request, env: &Env, path: &str) -> Option<String> {
+    let setting = |name: &str| env.var(name).ok().map(|v| v.to_string());
+    if setting("TextBrowserRedirectEnabled").is_some_and(|v| v.eq_ignore_ascii_case("false")) {
+        return None;
+    }
+    let agents = tc_server::text::redirect::parse_agents(&setting("TextBrowserAgents").unwrap_or_else(|| "lynx;w3m;links".into()));
+    let ua = req.headers().get("User-Agent").ok().flatten().unwrap_or_default();
+    tc_server::text::redirect::target_for(&req.method().to_string(), path, &ua, &agents)
 }
 
 fn fail(e: impl std::fmt::Display) -> Error {
@@ -200,6 +253,7 @@ impl Store {
             .merge(tc_server::api::routes(state.clone()))
             .merge(tc_server::text::routes().with_state(state))
             .route("/service-worker.js", axum::routing::get(tc_server::retire_the_old_service_worker));
+        let router = tc_server::layers::around(router, &self.var("BUILD_TYPE").unwrap_or_else(|| "cloudflare".into()));
         let app = Arc::new(App { router, tours });
         *self.app.borrow_mut() = Some(app.clone());
         Ok(app)

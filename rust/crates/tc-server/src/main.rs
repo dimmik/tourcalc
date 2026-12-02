@@ -282,69 +282,14 @@ async fn main() {
         },
     );
 
-    // What the browser may keep, and for how long.
-    //
-    // "no-cache" belongs on what can differ between two requests: the app shell, the API.
-    // It does *not* belong on the hashed assets - `tc-web-<hash>.wasm` is named after its
-    // own contents, so it can be kept until its name changes - and putting it there was
-    // what made the C# ask about every framework file on every load, a round trip each,
-    // for answers that were always 304.
-    let cache_headers = axum::middleware::from_fn(
-        |request: axum::extract::Request, next: axum::middleware::Next| async move {
-            let path = request.uri().path().to_owned();
-            let is_api = path.starts_with("/api");
-            let mut response = next.run(request).await;
-            let is_document = response
-                .headers()
-                .get(axum::http::header::CONTENT_TYPE)
-                .and_then(|v| v.to_str().ok())
-                .is_some_and(|v| v.starts_with("text/html"));
-            // Every answer says how long it may be kept. Saying nothing is not neutral: a
-            // browser then guesses from the file's age, and the guess is what left one
-            // client's manifest in front of another client's app.
-            response.headers_mut().insert(
-                axum::http::header::CACHE_CONTROL,
-                axum::http::HeaderValue::from_static(tc_server::cache_for(
-                    &path,
-                    is_api,
-                    is_document,
-                )),
-            );
-            response
-        },
-    );
-
     // Compress what goes out. The features were enabled from the start and the layer was
     // never added, so the client was downloading a 690 K wasm file that brotli takes to
     // about 225 K - on a project whose whole premise is the size of that file. Negotiated
     // per request: a client that asks for neither gets the bytes as they are.
-    // Which build answered, visible in the network tab without asking anybody.
-    let version = axum::http::HeaderValue::from_str(&format!("rust v {}", cfg.build_type))
-        .unwrap_or_else(|_| axum::http::HeaderValue::from_static("rust"));
-
-    let app = app
-        .layer(text_browsers)
-        .layer(cache_headers)
-        .layer(tower_http::set_header::SetResponseHeaderLayer::overriding(
-            axum::http::HeaderName::from_static("x-tourcalc-version"),
-            version,
-        ))
-        // Anywhere, any method, any header, credentials included - the C#'s policy. It is
-        // as open as a policy gets, and it is not what protects anything here: a tour is
-        // reached with a token, and a token comes from an access code.
-        //
-        // Everything is *mirrored* rather than answered with `*`, and that is not a
-        // preference. A wildcard alongside `Allow-Credentials: true` is invalid CORS and
-        // browsers reject it; tower-http refuses to build such a layer at all, which is how
-        // this was found - the server would not start. ASP.NET quietly echoes the request in
-        // the same situation, so mirroring is also what the C# actually sends.
-        .layer(
-            tower_http::cors::CorsLayer::new()
-                .allow_origin(tower_http::cors::AllowOrigin::mirror_request())
-                .allow_methods(tower_http::cors::AllowMethods::mirror_request())
-                .allow_headers(tower_http::cors::AllowHeaders::mirror_request())
-                .allow_credentials(true),
-        )
+    //
+    // Cache headers, the build's name and CORS - what the Worker adds as well - are in
+    // `layers`.
+    let app = tc_server::layers::around(app.layer(text_browsers), &cfg.build_type)
         .layer(tower_http::compression::CompressionLayer::new())
         // A panic in a handler is a 500 for that request and a line in the log, not the end
         // of the process and of every other request in flight. That needs the server built

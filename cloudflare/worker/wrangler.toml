@@ -8,7 +8,7 @@ workers_dev = true
 routes = [{ pattern = "tc-cf.dimmik.org", custom_domain = true }]
 
 [build]
-command = "cargo install -q worker-build --version 0.8.7 --locked && worker-build --release"
+command = "cargo install -q worker-build --version 0.8.7 --locked && worker-build --release && python3 asset-headers.py ../../rust/crates/tc-web/dist"
 
 [vars]
 BUILD_TYPE = "cloudflare"
@@ -36,11 +36,15 @@ new_sqlite_classes = ["Store"]
 
 # The client as static files: served by Cloudflare without running the Worker, free and
 # outside the request limit. What the server answers goes to the Worker first; anything else
-# unknown is the app's own route (/tour/..., /goto/...), so it gets index.html.
+# unknown is the app's own route (/tour/..., /goto/...), so it gets index.html. The app's
+# pages go to the Worker too, which sends a text browser to /t and hands everybody else the
+# page from ASSETS - the files themselves (wasm, js, css, icons) never do. How long they may
+# be kept: `_headers`, written into the directory by the build (`asset-headers.py`).
 [assets]
 directory = "../../rust/crates/tc-web/dist"
+binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/t", "/t/*", "/service-worker.js", "/seed", "/crash"]
+run_worker_first = ["/api/*", "/t", "/t/*", "/service-worker.js", "/seed", "/crash", "/", "/tourlist", "/tour/*", "/goto/*"]
 
 [observability]
 enabled = true

@@ -48,6 +48,8 @@ bson = { version = "2", optional = true }
 # and always built: it is what the driver hands out and what keeps one slow push service
 # from holding up everybody else's notification.
 futures-util = { version = "0.3", default-features = false }
+# The cache headers, the build's name and CORS (`layers`) - the Worker adds them too.
+tower-http = { version = "0.6", features = ["cors", "set-header"] }
 
 # Tours kept in a public GitHub repository, encrypted (`github/`). All pure Rust and always
 # built - the sealing, the names and the store are tested without a network; only talking
