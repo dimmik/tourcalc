@@ -20,6 +20,7 @@ use tc_server::fields;
 use tc_server::github::seal::Keys;
 use tc_server::github::store::stub;
 use tc_server::store::{Stale, TourStore};
+use tc_server::subscriptions::{Subscription, SubscriptionStore};
 use worker::{SqlStorage, SqlStorageValue};
 
 /// Whole tours kept in memory, counted as twice their JSON (as the server's GitHub store
@@ -33,6 +34,20 @@ const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS tours (
     stub TEXT NOT NULL,
     json TEXT NOT NULL
 )";
+
+/// Who is to be told about which tour - a row each, in the order they came. In the branch
+/// they are one file, `s`, all of them, as the server's GitHub store keeps them.
+const SUBSCRIPTIONS_SCHEMA: &str = "CREATE TABLE IF NOT EXISTS subscriptions (
+    tour TEXT NOT NULL,
+    url TEXT NOT NULL,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    PRIMARY KEY (tour, url)
+)";
+
+/// What stands for the subscriptions in the list of changes: not a tour's id - the commit
+/// writes them all ([`Tours::subscriptions_json`]).
+pub const SUBSCRIPTIONS: &str = "\u{1}subscriptions";
 
 fn weight(json_len: usize) -> usize {
     json_len * 2
@@ -100,6 +115,7 @@ impl Tours {
     /// The table made if it is not there, and the index read: the stubs only, in order.
     pub fn open(sql: SqlStorage, keys: Keys, written: Arc<Mutex<Written>>, repo: String) -> worker::Result<Tours> {
         sql.exec(SCHEMA, None)?;
+        sql.exec(SUBSCRIPTIONS_SCHEMA, None)?;
         let tours = Tours { core: Arc::new(Core { sql, keys, inner: Mutex::new(Inner::default()), written, repo }) };
         {
             let mut i = locked(&tours.core.inner);
@@ -174,8 +190,65 @@ impl Tours {
     /// half of it.
     pub fn clear(&self) -> worker::Result<()> {
         self.core.sql.exec("DELETE FROM tours", None)?;
+        self.core.sql.exec("DELETE FROM subscriptions", None)?;
         *locked(&self.core.inner) = Inner::default();
         Ok(())
+    }
+
+    /// Every subscription, as the branch's file `s` has them: tour → subscriptions.
+    pub fn subscriptions_json(&self) -> worker::Result<String> {
+        let mut all: std::collections::BTreeMap<String, Vec<Subscription>> = Default::default();
+        for row in self.rows("SELECT tour, url, p256dh, auth FROM subscriptions ORDER BY rowid", vec![])? {
+            if let [tour, url, p256dh, auth] = &row[..] {
+                all.entry(tour.clone()).or_default().push(Subscription { url: url.clone(), p256dh: p256dh.clone(), auth: auth.clone() });
+            }
+        }
+        serde_json::to_string(&all).map_err(|e| worker::Error::RustError(e.to_string()))
+    }
+
+    /// The branch's file `s`, opened: kept, not listed as changed.
+    pub fn load_subscriptions(&self, json: &str) -> worker::Result<usize> {
+        let all: HashMap<String, Vec<Subscription>> =
+            serde_json::from_str(json).map_err(|e| worker::Error::RustError(format!("s: {e}")))?;
+        let mut n = 0;
+        for (tour, subs) in all {
+            for sub in subs {
+                self.put_subscription(&tour, &sub)?;
+                n += 1;
+            }
+        }
+        Ok(n)
+    }
+
+    fn put_subscription(&self, tour: &str, sub: &Subscription) -> worker::Result<()> {
+        let s = |v: &str| SqlStorageValue::String(v.to_owned());
+        self.core.sql.exec(
+            "INSERT INTO subscriptions (tour, url, p256dh, auth) VALUES (?, ?, ?, ?)
+             ON CONFLICT(tour, url) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth",
+            vec![s(tour), s(&sub.url), s(&sub.p256dh), s(&sub.auth)],
+        )?;
+        Ok(())
+    }
+
+    fn subscriptions_changed(&self) {
+        locked(&self.core.inner).changed.push((tc_server::github::seal::SUBSCRIPTIONS.to_owned(), Some(SUBSCRIPTIONS.to_owned())));
+    }
+
+    /// A query's rows, every column a string.
+    fn rows(&self, query: &str, bindings: Vec<SqlStorageValue>) -> worker::Result<Vec<Vec<String>>> {
+        let mut out = Vec::new();
+        for row in self.core.sql.exec(query, bindings)?.raw() {
+            out.push(
+                row?.into_iter()
+                    .map(|v| match v {
+                        SqlStorageValue::String(s) => s,
+                        SqlStorageValue::Integer(n) => n.to_string(),
+                        _ => String::new(),
+                    })
+                    .collect(),
+            );
+        }
+        Ok(out)
     }
 
     pub fn written(&self) -> &Arc<Mutex<Written>> {
@@ -436,5 +509,57 @@ impl TourStore for Tours {
 
     fn status(&self, admin: bool) -> serde_json::Value {
         self.status_of(admin)
+    }
+}
+
+/// The subscriptions, in the same SQLite - and in the branch with the tours: before, they
+/// lived in the object's memory and were gone whenever it slept.
+#[async_trait::async_trait]
+impl SubscriptionStore for Tours {
+    async fn add(&self, tour: &str, sub: Subscription) {
+        // Subscribing twice from the same browser is one subscription: the row is the same.
+        match self.put_subscription(tour, &sub) {
+            Ok(()) => self.subscriptions_changed(),
+            Err(e) => worker::console_error!("subscriptions: not added: {e}"),
+        }
+    }
+
+    async fn remove(&self, tour: &str, sub: &Subscription) {
+        let s = |v: &str| SqlStorageValue::String(v.to_owned());
+        // Marked changed whether or not there was such a row: the cursor's `rows_written` is
+        // 0 for a DELETE until it is read (found so 02.12.2026), and writing `s` once more
+        // costs nothing.
+        match self.core.sql.exec("DELETE FROM subscriptions WHERE tour = ? AND url = ?", vec![s(tour), s(&sub.url)]) {
+            Ok(_) => self.subscriptions_changed(),
+            Err(e) => worker::console_error!("subscriptions: not removed: {e}"),
+        }
+    }
+
+    async fn has(&self, tour: &str, sub: &Subscription) -> bool {
+        let s = |v: &str| SqlStorageValue::String(v.to_owned());
+        self.rows("SELECT 1 FROM subscriptions WHERE tour = ? AND url = ?", vec![s(tour), s(&sub.url)])
+            .is_ok_and(|r| !r.is_empty())
+    }
+
+    async fn for_tour(&self, tour: &str) -> Vec<Subscription> {
+        self.rows(
+            "SELECT url, p256dh, auth FROM subscriptions WHERE tour = ? ORDER BY rowid",
+            vec![SqlStorageValue::String(tour.to_owned())],
+        )
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|r| match &r[..] {
+            [url, p256dh, auth] => Some(Subscription { url: url.clone(), p256dh: p256dh.clone(), auth: auth.clone() }),
+            _ => None,
+        })
+        .collect()
+    }
+
+    async fn tours_of(&self, sub: &Subscription) -> Vec<String> {
+        self.rows("SELECT DISTINCT tour FROM subscriptions WHERE url = ? ORDER BY tour", vec![SqlStorageValue::String(sub.url.clone())])
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|r| r.into_iter().next())
+            .collect()
     }
 }

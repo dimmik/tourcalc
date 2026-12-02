@@ -15,12 +15,15 @@
 //! - **memory holds the index** - every tour and version as a stub - and the tours last used,
 //!   up to a ceiling ([`tours::MEMORY_BYTES`]): never the versions, which are most of it;
 //! - an object with nothing in its storage starts from the branch, read as one archive as it
-//!   downloads ([`unpack`]).
+//!   downloads ([`unpack`]);
+//! - **subscriptions to push** are rows in the same SQLite and the file `s` in the branch, as
+//!   the server's GitHub store keeps them; notifications go out with `fetch` ([`push`]).
 //!
 //! `POST /seed` (with the master key) adds tours from a seed file - the format `tc-server
 //! import` reads. `POST /crash` (with the master key) drops the object as a failure would - how
 //! a restart between a save and its commit is tried.
 
+mod push;
 mod tours;
 mod unpack;
 
@@ -107,6 +110,9 @@ impl DurableObject for Store {
     /// soon after.
     async fn alarm(&self) -> Result<Response> {
         let app = self.app().await?;
+        // Changed since the last answer: notifications run after it, and remove the
+        // subscriptions the push services say are gone.
+        self.keep(&app).await?;
         let pending = self.pending().await;
         if pending.is_empty() {
             return Response::ok("nothing waits");
@@ -189,7 +195,7 @@ impl Store {
         let took = if filled { String::new() } else { format!(" in {} ms", Date::now().as_millis() - began) };
         locked(&written).started = Some(format!("from {how}: {} tours, {} versions{took}", c.0, c.1));
 
-        let state = self.server_state(Box::new(tours.clone()))?;
+        let state = self.server_state(&tours)?;
         let router = axum::Router::new()
             .merge(tc_server::api::routes(state.clone()))
             .merge(tc_server::text::routes().with_state(state))
@@ -214,7 +220,7 @@ impl Store {
 
     /// What `main` puts together from the environment, from the Worker's variables and
     /// secrets instead.
-    fn server_state(&self, store: Box<dyn TourStore>) -> Result<tc_server::state::Shared> {
+    fn server_state(&self, tours: &Tours) -> Result<tc_server::state::Shared> {
         let mut cfg = tc_server::config::Config::from_env();
         let flag = |name: &str, default: bool| self.var(name).and_then(|v| v.trim().parse().ok()).unwrap_or(default);
         cfg.master_key = self.var("MasterKey").ok_or_else(|| fail("MasterKey is not set"))?;
@@ -226,12 +232,19 @@ impl Store {
         cfg.menu_versioning = flag("TourMenuVersioning", false);
         cfg.version_editable = flag("TourVersionEditable", false);
         let signer = tc_server::auth::Signer_::from_base64(&cfg.private_key_b64).map_err(fail)?;
+        // The same settings as the server's; without both keys, silence - as there.
+        let push: Box<dyn tc_server::push::Notifier> = match tc_server::push::WebPush::new(
+            &self.var("PushNotificationPublicKey").unwrap_or_default(),
+            &self.var("PushNotificationPrivateKey").unwrap_or_default(),
+            &self.var("PushNotificationMailto").unwrap_or_default(),
+        ) {
+            Some(real) => Box::new(push::FetchPush(real)),
+            None => Box::new(tc_server::push::Silent),
+        };
         Ok(Arc::new(tc_server::state::AppState {
-            store,
-            // Kept in memory only: lost when the object sleeps. Nothing is sent anyway - push
-            // needs reqwest, which this build goes without.
-            subscriptions: Box::new(tc_server::subscriptions::InMemorySubscriptions::default()),
-            push: Box::new(tc_server::push::Silent),
+            store: Box::new(tours.clone()),
+            subscriptions: Box::new(tours.clone()),
+            push,
             signer,
             master_key: cfg.master_key.clone(),
             token_valid_minutes: cfg.token_valid_minutes,
@@ -409,6 +422,11 @@ impl Store {
                 break;
             }
             match id {
+                Some(id) if id == tours::SUBSCRIPTIONS => {
+                    let text = keys.seal(path, app.tours.subscriptions_json()?.as_bytes());
+                    bytes += text.len();
+                    entries.push(serde_json::json!({ "path": path, "mode": "100644", "type": "blob", "content": text }));
+                }
                 Some(id) => {
                     // Gone since (removed after the change was listed): its removal is listed too.
                     let Some(json) = app.tours.json_of(id) else {
@@ -476,6 +494,14 @@ impl Store {
         let mut unreadable = 0;
         let mut unpack = unpack::Unpack::default();
         let mut file = |path: &str, bytes: &[u8]| -> std::result::Result<(), String> {
+            if path == tc_server::github::seal::SUBSCRIPTIONS {
+                let text = String::from_utf8_lossy(bytes);
+                // Unreadable (another key): left alone - the first new subscription writes it over.
+                if let Some(json) = keys.open(path, &text).ok().and_then(|p| String::from_utf8(p).ok()) {
+                    tours.load_subscriptions(&json).map_err(|e| e.to_string())?;
+                }
+                return Ok(());
+            }
             if !(path.starts_with("t/") || path.starts_with("v/")) {
                 return Ok(());
             }

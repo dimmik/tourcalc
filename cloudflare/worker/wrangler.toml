@@ -16,6 +16,9 @@ BUILD_TYPE = "cloudflare"
 # and a branch per store keeps them apart (see ../README.md).
 GITHUB_REPO = "dimmik/tc-strg-test"
 GITHUB_BRANCH = "cf-worker"
+# Who the push services may contact about this sender (VAPID `sub`): the site, not a mailbox.
+# The keys are secrets (`cf-secrets.sh`).
+PushNotificationMailto = "https://tc-cf.dimmik.org"
 # Secrets, put with `wrangler secret put` (see cf-secrets.sh): MasterKey, AuthPrivateECDSAKey,
 # STORE_KEY (this store's own sealing key), GITHUB_TOKEN (contents: write on the repository) -
 # the first three this deployment's own, not prod's or the beta's. CLIENT_ASSET (the wasm file the

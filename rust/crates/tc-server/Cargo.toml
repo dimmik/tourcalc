@@ -88,6 +88,9 @@ default = ["mongo", "push", "github"]
 # Storage in MongoDB. Costs the pure-Rust build - see the note by the dependency.
 mongo = ["dep:mongodb", "dep:bson"]
 # Actually delivering push notifications. Without it they are stored, counted and logged.
-push = ["dep:web-push-native", "dep:http", "dep:reqwest"]
+push = ["push-prepare", "dep:reqwest"]
+# Push notifications prepared - signed and encrypted - without an HTTP client to send them:
+# the Cloudflare Worker sends them with `fetch` (`WebPush::notify_with`).
+push-prepare = ["dep:web-push-native", "dep:http"]
 # Tours in a GitHub repository (`StorageType=GitHub`): the HTTPS client for GitHub's API.
 github = ["dep:reqwest"]

@@ -11,8 +11,9 @@ crate-type = ["cdylib"]
 
 [dependencies]
 tc-core = { path = "../../rust/crates/tc-core" }
-# No MongoDB, no reqwest (push, GitHub): neither builds for wasm, and none is needed here.
-tc-server = { path = "../../rust/crates/tc-server", default-features = false }
+# No MongoDB, no reqwest: neither builds for wasm. Push is prepared by the server's code
+# (`push-prepare`) and sent with `fetch`.
+tc-server = { path = "../../rust/crates/tc-server", default-features = false, features = ["push-prepare"] }
 worker = "=0.8.7"
 axum = { version = "0.8", default-features = false }
 tower = { version = "0.5", features = ["util"] }

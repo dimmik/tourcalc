@@ -53,11 +53,19 @@
   `clock::spawn` вместо `tokio::spawn` (`spawn_local`), а то, что слушает, отдаёт файлы и пишет
   лог (рантайм tokio, `tower-http`, `tracing-subscriber`, сервер axum), — зависимости только
   для обычной цели. Обычная сборка — как была, её тесты проходят.
-- **Не работает здесь:** push не отправляются (нужен reqwest — под wasm его нет; отправка через
-  `fetch` проверена прототипом), подписки на push — только в памяти объекта; `wakeup` не ждёт;
-  нет перенаправления текстовых браузеров и заголовков кэша из `main`.
-- **Настройки:** секреты `MasterKey`, `AuthPrivateECDSAKey`, `STORE_KEY` — свои у этого
-  Worker-а, не прода и не беты; `GITHUB_TOKEN` — токен репозитория данных (`cf-secrets.sh`).
+- **Push** (с 02.12.2026): подписки — таблица `subscriptions` в SQLite объекта и файл `s` в
+  ветке, как у хранилища GitHub на сервере (пишется тем же коммитом, читается при подъёме из
+  ветки). Уведомления готовит код сервера (`WebPush`, фича `push-prepare` — без reqwest), а
+  отправляет `fetch` (`worker/src/push.rs`); счётчики — те же, в `/api/Info/version`. Ключи
+  VAPID — свои у Worker-а (`cf-vapid-gen.py`, секреты `PushNotificationPrivateKey` /
+  `PublicKey`), контакт — адрес сайта. Подписка, которую push-служба объявила ушедшей (404,
+  410), удаляется. Проверка без браузера — [`push-check.py`](push-check.py): подписки на
+  httpbin 201 и 410.
+- **Не работает здесь:** `wakeup` не ждёт; нет перенаправления текстовых браузеров и заголовков
+  кэша из `main`.
+- **Настройки:** секреты `MasterKey`, `AuthPrivateECDSAKey`, `STORE_KEY`,
+  `PushNotificationPrivateKey`, `PushNotificationPublicKey` — свои у этого Worker-а, не прода
+  и не беты; `GITHUB_TOKEN` — токен репозитория данных (`cf-secrets.sh`).
   `GITHUB_REPO`, `GITHUB_BRANCH` — в `wrangler.toml`; `CLIENT_ASSET`, `BUILD_ID`,
   `BUILD_COMMIT` — при выкладке (`cf-deploy.sh`). `STORE_OBJECT` — имя объекта (по умолчанию
   `tours`): другое — пустой объект, так проверяется подъём из ветки
