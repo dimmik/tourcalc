@@ -1,0 +1,42 @@
+# Whether the Workers' tours reach GitHub. A change is safe in the object's SQLite the moment
+# it is saved, but the branch is the truth (and the only copy outside Cloudflare): a token that
+# expired, a key that changed or a repository that refuses would go unseen, the object keeping
+# everything to itself. Every hour each Worker's /api/Info/storage is read; a failed run is
+# GitHub's e-mail - which is the alert.
+#
+# Runs from the default branch only (prod), as every scheduled workflow does; by hand from any.
+name: Cloudflare Worker · writes to GitHub
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    name: ${{ matrix.site }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [tc-cf.dimmik.org, tc-cf-beta.dimmik.org]
+    steps:
+      - name: Storage
+        run: |
+          python3 - "https://${{ matrix.site }}/api/Info/storage" <<'PY'
+          import json, sys, urllib.request
+          # Cloudflare turns away Python-urllib's own User-Agent.
+          req = urllib.request.Request(sys.argv[1], headers={"User-Agent": "tourcalc-watch"})
+          s = json.load(urllib.request.urlopen(req, timeout=60))
+          print(json.dumps(s))
+          problems = []
+          if s.get("lastError"):
+              problems.append(f"the last write failed: {s['lastError'].get('message')}")
+          # Something waits and nothing is going to write it: the alarm is gone.
+          if s.get("pending") and s.get("nextWriteInSeconds") is None:
+              problems.append(f"{s['pending']} change(s) wait and no write is planned")
+          if problems:
+              sys.exit("; ".join(problems) + f" (last written {s.get('lastWritten')})")
+          PY

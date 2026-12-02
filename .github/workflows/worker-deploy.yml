@@ -1,0 +1,76 @@
+# The Cloudflare Worker (cloudflare/), built and deployed: the client with trunk, the server's
+# router for wasm with worker-build, both with wrangler. Called by worker-prod.yml (the Worker
+# at tc-cf.dimmik.org) and worker-beta.yml (`--env beta`, tc-cf-beta.dimmik.org).
+#
+# The Worker's own secrets (keys, the store's token) live in Cloudflare and stay there across
+# deploys; this needs only CLOUDFLARE_API_TOKEN - a token of its own ("Edit Cloudflare
+# Workers"), so that revoking it stops CI and nothing else.
+name: Cloudflare Worker (deploy)
+
+on:
+  workflow_call:
+    inputs:
+      env:
+        description: prod or beta
+        type: string
+        required: true
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
+
+jobs:
+  deploy:
+    name: ${{ inputs.env }} Worker
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v3
+
+      # The image's toolchain (tourcalc.rust.docker): the client and the Worker are both wasm.
+      - name: Toolchain with wasm
+        run: rustup toolchain install 1.98.1 --profile minimal -t wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust
+            cloudflare/worker
+          key: worker
+
+      # A release binary, as the image takes it (TRUNK_VERSION in tourcalc.rust.docker).
+      - name: Trunk
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://github.com/trunk-rs/trunk/releases/download/v0.21.14/trunk-x86_64-unknown-linux-gnu.tar.gz \
+            | tar -xz -C "$HOME/.local/bin" trunk
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Client
+        working-directory: rust/crates/tc-web
+        env:
+          RUSTUP_TOOLCHAIN: 1.98.1
+        run: trunk build --release
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The build command in wrangler.toml compiles the Worker and writes `_headers` into the
+      # client's build; CLIENT_ASSET is the wasm the page names, BUILD_* are what /api/Info says.
+      - name: Deploy
+        working-directory: cloudflare/worker
+        env:
+          RUSTUP_TOOLCHAIN: 1.98.1
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: f89e64cd3ae1b2b0471717c7d0ebc77e
+          WRANGLER_SEND_METRICS: 'false'
+          # Read by asset-headers.py for the static files' x-tourcalc-version.
+          BUILD_TYPE: ${{ inputs.env == 'beta' && 'cloudflare-beta' || 'cloudflare' }}
+        run: |
+          npm ci --no-audit --no-fund
+          asset=$(grep -o 'tc-web-[a-z0-9]*_bg\.wasm' ../../rust/crates/tc-web/dist/index.html | head -1)
+          commit=$(git rev-parse --short HEAD)
+          envarg=()
+          if [ "${{ inputs.env }}" = beta ]; then envarg=(--env beta); fi
+          npx wrangler deploy "${envarg[@]}" \
+            --var "CLIENT_ASSET:$asset" --var "BUILD_COMMIT:$commit" --var "BUILD_ID:cf-$commit"

@@ -25,7 +25,7 @@
 //! which on this target cannot be caught and leaves its request with no answer, is a 504 after
 //! [`ANSWER_WITHIN`] (the object itself is made again for the next request).
 //!
-//! `POST /seed` (with the master key) adds tours from a seed file - the format `tc-server
+//! On the beta Worker only (`TEST_ROUTES`): `POST /seed` (with the master key) adds tours from a seed file - the format `tc-server
 //! import` reads. `POST /crash` (with the master key) drops the object as a failure would - how
 //! a restart between a save and its commit is tried.
 
@@ -145,6 +145,12 @@ impl DurableObject for Store {
     }
 
     async fn fetch(&self, mut req: Request) -> Result<Response> {
+        // The test routes, only where `TEST_ROUTES` opens them (the beta): on prod a seed
+        // could write over real tours, and a crash is a restart anybody with the key can cause.
+        let test_route = req.method() == Method::Post && matches!(req.path().as_str(), "/seed" | "/crash");
+        if test_route && self.var("TEST_ROUTES").as_deref() != Some("on") {
+            return Response::error("Not Found", 404);
+        }
         let app = self.app().await?;
         if req.path() == "/seed" && req.method() == Method::Post {
             return self.seed(&app, &mut req).await;

@@ -1,0 +1,29 @@
+# The beta Worker (tc-cf-beta.dimmik.org): a push to beta/** that touches what it is built from.
+# As with the beta server, the last branch pushed is what is there. Steps: worker-deploy.yml.
+name: BETA · Cloudflare Worker
+
+on:
+  push:
+    branches: ['beta/**']
+    paths:
+      - 'rust/**'
+      - 'cloudflare/worker/**'
+      - 'TCBlazor/Client/wwwroot/css/**'
+      - '.github/workflows/worker-*.yml'
+      - '!**.md'
+  workflow_dispatch:
+
+# One Worker for every beta branch: a newer push, from any of them, cancels the older deploy.
+concurrency:
+  group: tourcalc-worker-beta
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/worker-deploy.yml
+    with:
+      env: beta
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    permissions:
+      contents: read

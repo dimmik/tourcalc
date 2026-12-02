@@ -1,4 +1,9 @@
 # Tourcalc as a Cloudflare Worker. See ../README.md.
+#
+# Two of them, as with the server: this one (prod, tc-cf.dimmik.org) is deployed from `prod`,
+# `--env beta` (tc-proto-beta, tc-cf-beta.dimmik.org) from `beta/**` - by CI
+# (.github/workflows/worker-*.yml). Each has its own keys, its own branch for the tours and its
+# own objects; the beta is where /seed and /crash answer.
 name = "tc-proto"
 main = "build/worker/shim.mjs"
 compatibility_date = "2026-10-01"
@@ -19,6 +24,9 @@ GITHUB_BRANCH = "cf-worker"
 # Who the push services may contact about this sender (VAPID `sub`): the site, not a mailbox.
 # The keys are secrets (`cf-secrets.sh`).
 PushNotificationMailto = "https://tc-cf.dimmik.org"
+# `TEST_ROUTES = "on"` opens POST /seed and /crash (with the master key); without it they are
+# not there. Only the beta has it - a deploy of this one can add it for a while with
+# `--var TEST_ROUTES:on`.
 # Secrets, put with `wrangler secret put` (see cf-secrets.sh): MasterKey, AuthPrivateECDSAKey,
 # STORE_KEY (this store's own sealing key), GITHUB_TOKEN (contents: write on the repository) -
 # the first three this deployment's own, not prod's or the beta's. CLIENT_ASSET (the wasm file the
@@ -48,3 +56,18 @@ run_worker_first = ["/api/*", "/t", "/t/*", "/service-worker.js", "/seed", "/cra
 
 [observability]
 enabled = true
+
+# The beta. Vars and bindings are not inherited by an environment, so they are all here again.
+[env.beta]
+routes = [{ pattern = "tc-cf-beta.dimmik.org", custom_domain = true }]
+
+[env.beta.vars]
+BUILD_TYPE = "cloudflare-beta"
+GITHUB_REPO = "dimmik/tc-strg-test"
+GITHUB_BRANCH = "cf-worker-beta"
+PushNotificationMailto = "https://tc-cf-beta.dimmik.org"
+TEST_ROUTES = "on"
+
+[[env.beta.durable_objects.bindings]]
+name = "STORE"
+class_name = "Store"

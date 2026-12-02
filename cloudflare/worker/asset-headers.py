@@ -22,7 +22,7 @@ for root, _, files in os.walk(dist):
             path = "/" + os.path.relpath(os.path.join(root, name), dist).replace(os.sep, "/")
             lines += [path, "  Cache-Control: public, max-age=31536000, immutable"]
 # Which build answered, as the server says on everything it serves.
-lines += ["/*", "  X-Tourcalc-Version: rust v cloudflare"]
+lines += ["/*", f"  X-Tourcalc-Version: rust v {os.environ.get('BUILD_TYPE') or 'cloudflare'}"]
 with open(os.path.join(dist, "_headers"), "w") as f:
     f.write("\n".join(lines) + "\n")
 print(f"_headers: {(len(lines) - 2) // 2} file(s) kept for a year")

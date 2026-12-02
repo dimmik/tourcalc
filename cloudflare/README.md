@@ -3,11 +3,20 @@
 Цель — уйти с дроплета DigitalOcean. Код — в `prod` (PR #534), дальше — в ветках `beta/*`;
 чего не хватает до прода и порядок работ — [`../rust/storage-options.md`](../rust/storage-options.md).
 
-**Сейчас:** <https://tc-cf.dimmik.org> (с 02.12.2026, DNS `dimmik.org` — в Cloudflare; он же
-<https://tc-proto.dimmik-a.workers.dev>) — весь туркальк: клиент, API, текстовые страницы `/t`;
-туры — в GitHub, ветка `cf-worker`. Данные — копия туров прода из выгрузок 11.11
+**Сейчас — два Worker-а, как у сервера прод и бета** (с 02.12.2026, DNS `dimmik.org` — в
+Cloudflare):
+
+| | прод | бета |
+|---|---|---|
+| адрес | <https://tc-cf.dimmik.org> (<https://tc-proto.dimmik-a.workers.dev>) | <https://tc-cf-beta.dimmik.org> (<https://tc-proto-beta.dimmik-a.workers.dev>) |
+| Worker | `tc-proto` | `tc-proto-beta` (`--env beta`) |
+| выкладка из CI | пуш в `prod` (`worker-prod.yml`) | пуш в `beta/**` (`worker-beta.yml`) |
+| туры — ветка в `dimmik/tc-strg-test` | `cf-worker` | `cf-worker-beta` |
+| `/seed`, `/crash` | закрыты (404) | открыты (`TEST_ROUTES`) |
+
+В каждом — весь туркальк: клиент, API, текстовые страницы `/t`; ключи у каждого свои. Данные прод-Worker-а — копия туров прода из выгрузок 11.11
 (`owsr6op-now.json`, `prod-two.json`), залитая через `/seed`, и правки с тех пор: 4 тура и 125
-версий. Правки здесь не трогают ни прод, ни бету.
+версий; бета начата пустой 02.12. Правки здесь не трогают ни прод-сервер, ни бета-сервер.
 
 ## Как устроено
 
@@ -45,7 +54,8 @@
 - **Help** показывает «Записано в GitHub» как у сервера: `/api/Info/storage` отдаёт те же поля
   (`kind: GitHub`, `pending`, `lastWritten`, `nextWriteInSeconds`, `lastError`).
 - **`POST /seed`** с заголовком `X-Master-Key` — туры из файла вида seed (как читает
-  `tc-server import`), добавить или записать поверх.
+  `tc-server import`), добавить или записать поверх. Только где `TEST_ROUTES = "on"` (бета);
+  прод отвечает 404, открыть на время — `cf-deploy.sh worker TEST_ROUTES:on`.
 - **`POST /crash`** с тем же заголовком роняет объект: `ctx.abort()`, а с `?panic` — паника в
   Rust-коде. Так проверяется, что будет, если объект упал между правкой и коммитом.
 - **Сервер собирается под wasm32** без правок логики: `clock::now()` вместо
@@ -72,11 +82,21 @@
   запросе. Проверка — [`main-check.py`](main-check.py).
 - **Не работает здесь:** `wakeup` не ждёт — и не нужен: спящий объект просыпается на запрос за
   ≈ 0,2 с.
+- **Выкладка — из CI** (`.github/workflows/worker-deploy.yml`, общий для `worker-prod.yml` и
+  `worker-beta.yml`): trunk собирает клиент, `wrangler deploy` — Worker, ≈ 5 мин. Пуск — на
+  пуш, который трогает `rust/`, `cloudflare/worker/`, общие стили или сами эти workflow.
+  CI нужен только секрет `CLOUDFLARE_API_TOKEN` — отдельный токен «Edit Cloudflare Workers»,
+  а секреты самих Worker-ов лежат в Cloudflare и при выкладке не меняются.
+- **Оповещение — `worker-watch.yml`:** раз в час читает `/api/Info/storage` обоих и падает,
+  если последний коммит в GitHub не прошёл (`lastError`) или правки ждут, а запись не
+  запланирована; письмо GitHub о красном прогоне и есть оповещение. По расписанию workflow
+  идут только из ветки по умолчанию (`prod`) — до мержа его можно запустить лишь руками.
 - **Настройки:** секреты `MasterKey`, `AuthPrivateECDSAKey`, `STORE_KEY`,
-  `PushNotificationPrivateKey`, `PushNotificationPublicKey` — свои у этого Worker-а, не прода
-  и не беты; `GITHUB_TOKEN` — токен репозитория данных (`cf-secrets.sh`).
-  `GITHUB_REPO`, `GITHUB_BRANCH` — в `wrangler.toml`; `CLIENT_ASSET`, `BUILD_ID`,
-  `BUILD_COMMIT` — при выкладке (`cf-deploy.sh`). `STORE_OBJECT` — имя объекта (по умолчанию
+  `PushNotificationPrivateKey`, `PushNotificationPublicKey` — свои у каждого Worker-а, не
+  сервера; `GITHUB_TOKEN` — токен репозитория данных (`cf-secrets.sh [beta]`).
+  `GITHUB_REPO`, `GITHUB_BRANCH`, `TEST_ROUTES` — в `wrangler.toml` (у беты — `[env.beta]`:
+  переменные и привязки окружение не наследует); `CLIENT_ASSET`, `BUILD_ID`,
+  `BUILD_COMMIT` — при выкладке (CI или `cf-deploy.sh [worker|beta]`). `STORE_OBJECT` — имя объекта (по умолчанию
   `tours`): другое — пустой объект, так проверяется подъём из ветки
   (`cf-deploy.sh worker STORE_OBJECT:fresh`, можно и `GITHUB_BRANCH:…` — переменных сколько
   угодно). Остались объекты, в которых ничего не ждёт: `server` (до 02.12), `fresh1`, `fresh2`
