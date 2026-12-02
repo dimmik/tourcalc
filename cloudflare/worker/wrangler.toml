@@ -9,7 +9,8 @@ main = "build/worker/shim.mjs"
 compatibility_date = "2026-10-01"
 workers_dev = true
 # Its own address (dimmik.org's DNS is on Cloudflare since 02.12.2026): Cloudflare keeps the
-# DNS record and the certificate itself. For now beside prod's tc.dimmik.org, not instead.
+# DNS record and the certificate itself. The main address since 02.12.2026; tc.dimmik.org stays
+# on the droplet until it is stopped (planned 11.01.2027), then points here too.
 routes = [{ pattern = "tc-cf.dimmik.org", custom_domain = true }]
 
 [build]
@@ -17,10 +18,12 @@ command = "cargo install -q worker-build --version 0.8.7 --locked && worker-buil
 
 [vars]
 BUILD_TYPE = "cloudflare"
-# The tours: a branch of its own in the store repository - the beta writes to master there,
-# and a branch per store keeps them apart (see ../README.md).
+# The tours: a branch of its own in the store repository - the beta server writes to master
+# there, and a branch per store keeps them apart (see ../README.md). Prod's tours since the move
+# of 02.12.2026: object `prod`, branch `cf-prod` (before it, `tours` / `cf-worker` held test copies).
 GITHUB_REPO = "dimmik/tc-strg-test"
-GITHUB_BRANCH = "cf-worker"
+GITHUB_BRANCH = "cf-prod"
+STORE_OBJECT = "prod"
 # Who the push services may contact about this sender (VAPID `sub`): the site, not a mailbox.
 # The keys are secrets (`cf-secrets.sh`).
 PushNotificationMailto = "https://tc-cf.dimmik.org"
