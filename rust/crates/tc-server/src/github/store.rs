@@ -21,7 +21,7 @@
 use super::remote::{Change, Remote, RemoteError};
 use super::seal::{self, Keys};
 use crate::fields;
-use crate::store::{Stale, TourStore};
+use crate::store::{Refused, TourStore};
 use crate::subscriptions::{Subscription, SubscriptionStore};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -556,12 +556,14 @@ impl GitHubStore {
     }
 
     /// Seals a tour, puts it in the cache and memory, and marks its file changed.
-    fn put(&self, i: &mut Inner, tour: Tour) {
+    /// `false` only if the tour does not write as JSON: a file the disk refuses is kept in
+    /// memory until written (`mark`).
+    fn put(&self, i: &mut Inner, tour: Tour) -> bool {
         let json = match tour.to_json() {
             Ok(j) => j,
             Err(e) => {
                 tracing::error!("GitHub store: tour {} does not write as JSON: {e}", tour.id.as_str());
-                return;
+                return false;
             }
         };
         let path = if fields::is_version(&tour) {
@@ -578,6 +580,7 @@ impl GitHubStore {
         let hot = !fields::is_version(&tour);
         i.know(path, tour, json.len(), hot);
         i.evict(self.core.settings.memory_bytes);
+        true
     }
 
     /// A file changed: on disk now, in the repository with the next commit.
@@ -886,9 +889,9 @@ impl TourStore for GitHubStore {
         Some((fields::access_code(&s), fields::str_of(&s, fields::STATE)))
     }
 
-    async fn store(&self, tour: Tour) {
+    async fn store(&self, tour: Tour) -> bool {
         let mut i = self.lock();
-        self.put(&mut i, tour);
+        self.put(&mut i, tour)
     }
 
     async fn remove(&self, id: &TourId) -> bool {
@@ -908,18 +911,23 @@ impl TourStore for GitHubStore {
         expected_state: &str,
         next: Tour,
         version_of: &(dyn for<'a> Fn(&'a Tour) -> Option<Tour> + Sync),
-    ) -> Result<(), Stale> {
+    ) -> Result<(), Refused> {
         // One lock around reading, comparing and both writes, as in memory.
         let mut i = self.lock();
-        let stored = self.load(&mut i, id).ok_or_else(|| Stale(String::new()))?;
+        let stored = self.load(&mut i, id).ok_or_else(|| Refused::Stale(String::new()))?;
         let stored_state = fields::str_of(&stored, fields::STATE);
         if stored_state != expected_state {
-            return Err(Stale(stored_state));
+            return Err(Refused::Stale(stored_state));
         }
-        if let Some(version) = version_of(&stored) {
+        // The tour first, then its version - as MongoDB's and the Worker's do: a lost history
+        // entry is the lesser harm.
+        let version = version_of(&stored);
+        if !self.put(&mut i, next) {
+            return Err(Refused::NotWritten("the tour does not write as JSON".into()));
+        }
+        if let Some(version) = version {
             self.put(&mut i, version);
         }
-        self.put(&mut i, next);
         Ok(())
     }
 

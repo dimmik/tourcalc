@@ -170,7 +170,10 @@ pub async fn update(
             }
             Ok(id)
         }
-        Err(crate::store::Stale(now)) => Err(ApiError::Conflict(format!(
+        Err(crate::store::Refused::NotWritten(why)) => Err(ApiError::NotWritten(format!(
+            "The tour was not saved, please try again ({why})"
+        ))),
+        Err(crate::store::Refused::Stale(now)) => Err(ApiError::Conflict(format!(
             "You are trying to override newer version of tour ({now})"
         ))),
     }
@@ -342,7 +345,9 @@ async fn add_under(
     fields::remove(&mut tour, fields::IS_VERSION);
     fields::remove(&mut tour, fields::VERSION_FOR);
 
-    state.store.store(tour).await;
+    if !state.store.store(tour).await {
+        return Err(ApiError::NotWritten("The tour was not saved, please try again".into()));
+    }
     Ok(id)
 }
 

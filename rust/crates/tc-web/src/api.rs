@@ -434,6 +434,10 @@ pub async fn save_tour(tour: &Tour) -> Result<(), SaveError> {
     match resp.status() {
         200 => Ok(()),
         409 => Err(SaveError::Conflict),
+        // The server could not write it and nothing changed there: like being offline, the
+        // change waits on this device and goes with the next try. Before 03.12.2026 such a
+        // write was a 409, and a store that kept failing read as "somebody keeps changing it".
+        503 => Err(SaveError::Offline(resp.text().await.unwrap_or_default())),
         401 => Err(SaveError::Other(Failed::answered(401, expired()))),
         404 => Err(SaveError::Other(Failed::answered(
             404,

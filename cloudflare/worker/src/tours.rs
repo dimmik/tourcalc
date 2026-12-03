@@ -19,7 +19,7 @@ use tc_core::{Tour, TourId};
 use tc_server::fields;
 use tc_server::github::seal::Keys;
 use tc_server::github::store::stub;
-use tc_server::store::{Stale, TourStore};
+use tc_server::store::{Refused, TourStore};
 use tc_server::subscriptions::{Subscription, SubscriptionStore};
 use worker::{SqlStorage, SqlStorageValue};
 
@@ -461,12 +461,14 @@ impl TourStore for Tours {
         Some((fields::access_code(&s), fields::str_of(&s, fields::STATE)))
     }
 
-    async fn store(&self, tour: Tour) {
+    async fn store(&self, tour: Tour) -> bool {
         let mut i = locked(&self.core.inner);
-        // The trait has no way to say it failed (a new tour is answered with its id either
-        // way); the log is all there is.
-        if let Err(e) = self.put(&mut i, tour) {
-            worker::console_error!("tours: a tour is not written: {e}");
+        match self.put(&mut i, tour) {
+            Ok(()) => true,
+            Err(e) => {
+                worker::console_error!("tours: a tour is not written: {e}");
+                false
+            }
         }
     }
 
@@ -487,24 +489,23 @@ impl TourStore for Tours {
         expected_state: &str,
         next: Tour,
         version_of: &(dyn for<'a> Fn(&'a Tour) -> Option<Tour> + Sync),
-    ) -> Result<(), Stale> {
+    ) -> Result<(), Refused> {
         // One lock around reading, comparing and both writes, as in memory.
         let mut i = locked(&self.core.inner);
-        let stored = self.load(&mut i, id).ok_or_else(|| Stale(String::new()))?;
+        let stored = self.load(&mut i, id).ok_or_else(|| Refused::Stale(String::new()))?;
         let stored_state = fields::str_of(&stored, fields::STATE);
         if stored_state != expected_state {
-            return Err(Stale(stored_state));
+            return Err(Refused::Stale(stored_state));
         }
-        // The tour first, and a row that is not written is a 409, as MongoDB's store answers
-        // a failed write: the client reads the tour again and sends its change once more.
-        // Before, `put` only logged it and the save was answered 200 - the change was gone
-        // and its sender told it was kept (one save of 554 in the load test of 03.12.2026,
-        // README "Нагрузка"). `write` touches nothing in memory when the row fails, so the
-        // tour is still the one that was there.
+        // The tour first, and a row that is not written is `NotWritten` - a 503: the client
+        // keeps its change and sends it again. Before, `put` only logged it and the save was
+        // answered 200 - the change was gone and its sender told it was kept (one save of
+        // 554 in the load test of 03.12.2026, README "Нагрузка"). `write` touches nothing in
+        // memory when the row fails, so the tour is still the one that was there.
         let version = version_of(&stored);
         if let Err(e) = self.put(&mut i, next) {
-            worker::console_error!("tours: {} is not saved, answered 409: {e}", id.as_str());
-            return Err(Stale(stored_state));
+            worker::console_error!("tours: {} is not saved: {e}", id.as_str());
+            return Err(Refused::NotWritten(e.to_string()));
         }
         // The version after it: losing a history entry is the lesser harm, as in MongoDB's.
         if let Some(version) = version {

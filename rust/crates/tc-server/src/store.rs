@@ -105,8 +105,9 @@ pub trait TourStore: Send + Sync {
             crate::fields::str_of(&tour, crate::fields::STATE),
         ))
     }
-    /// Writes a tour, adding it if its id is new.
-    async fn store(&self, tour: Tour);
+    /// Writes a tour, adding it if its id is new; `false` if it could not be written (the
+    /// store has logged why), so that a new tour is not answered as made.
+    async fn store(&self, tour: Tour) -> bool;
     /// Removes a tour; `false` if there was none.
     async fn remove(&self, id: &TourId) -> bool;
 
@@ -127,7 +128,7 @@ pub trait TourStore: Send + Sync {
         expected_state: &str,
         next: Tour,
         version_of: &(dyn for<'a> Fn(&'a Tour) -> Option<Tour> + Sync),
-    ) -> Result<(), Stale>;
+    ) -> Result<(), Refused>;
 
     /// Rewrites what a kept state says about itself. Read whole and written back: a version
     /// is a tour like any other, so every store already knows how.
@@ -159,9 +160,19 @@ pub trait TourStore: Send + Sync {
     }
 }
 
-/// Somebody else saved first: this is the state id that is stored now.
+/// Why `replace` did not write.
 #[derive(Debug)]
-pub struct Stale(pub String);
+pub enum Refused {
+    /// Somebody else saved first: this is the state id that is stored now. A 409 - the
+    /// client reads the tour again and replays its change on it.
+    Stale(String),
+    /// The store could not write it (a database error, a row SQLite refused); the tour is
+    /// what it was. A 503 - the client keeps the change and sends it again later. Until
+    /// 03.12.2026 such a write was a 409, and a store that kept failing made the client
+    /// say that somebody else kept changing the tour; in the Worker's store it was even a
+    /// 200.
+    NotWritten(String),
+}
 
 /// Tours held in memory, seeded from a file at startup and never written back.
 ///
@@ -254,16 +265,16 @@ impl TourStore for InMemoryStore {
         expected_state: &str,
         next: Tour,
         version_of: &(dyn for<'a> Fn(&'a Tour) -> Option<Tour> + Sync),
-    ) -> Result<(), Stale> {
+    ) -> Result<(), Refused> {
         // One write lock around read, compare, and both writes. Nothing can interleave.
         let mut tours = crate::lock::write(&self.tours);
 
         // The Arc is cloned - a counter bump, not a tour - so that the map is free to be
         // written to while the previous state is still in hand for the version.
-        let stored = tours.get(id).cloned().ok_or_else(|| Stale(String::new()))?;
+        let stored = tours.get(id).cloned().ok_or_else(|| Refused::Stale(String::new()))?;
         let stored_state = crate::fields::str_of(&stored, crate::fields::STATE);
         if stored_state != expected_state {
-            return Err(Stale(stored_state));
+            return Err(Refused::Stale(stored_state));
         }
 
         if let Some(version) = version_of(&stored) {
@@ -335,12 +346,13 @@ impl TourStore for InMemoryStore {
         (mine.into_iter().skip(from).take(count).collect(), total)
     }
 
-    async fn store(&self, tour: Tour) {
+    async fn store(&self, tour: Tour) -> bool {
         let id = tour.id.clone();
         let mut tours = crate::lock::write(&self.tours);
         if tours.insert(id.clone(), Arc::new(tour)).is_none() {
             crate::lock::write(&self.order).push(id);
         }
+        true
     }
 
     async fn remove(&self, id: &TourId) -> bool {
