@@ -199,6 +199,9 @@ class Person(threading.Thread):
             self.fetch()
             return
         self.stats.count("save gave up after 10 conflicts")
+        # Drop the change, unlike the client, which keeps it queued: sent with the next save, it
+        # would be in the tour without being in the ledger (the "extra" ones of 03.12).
+        self.fetch()
 
     def run(self):
         time.sleep(self.rng.uniform(0, 5))
