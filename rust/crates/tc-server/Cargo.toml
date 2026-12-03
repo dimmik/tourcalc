@@ -48,6 +48,8 @@ bson = { version = "2", optional = true }
 # and always built: it is what the driver hands out and what keeps one slow push service
 # from holding up everybody else's notification.
 futures-util = { version = "0.3", default-features = false }
+# The cache headers, the build's name and CORS (`layers`) - the Worker adds them too.
+tower-http = { version = "0.6", features = ["cors", "set-header"] }
 
 # Tours kept in a public GitHub repository, encrypted (`github/`). All pure Rust and always
 # built - the sealing, the names and the store are tested without a network; only talking
@@ -88,6 +90,9 @@ default = ["mongo", "push", "github"]
 # Storage in MongoDB. Costs the pure-Rust build - see the note by the dependency.
 mongo = ["dep:mongodb", "dep:bson"]
 # Actually delivering push notifications. Without it they are stored, counted and logged.
-push = ["dep:web-push-native", "dep:http", "dep:reqwest"]
+push = ["push-prepare", "dep:reqwest"]
+# Push notifications prepared - signed and encrypted - without an HTTP client to send them:
+# the Cloudflare Worker sends them with `fetch` (`WebPush::notify_with`).
+push-prepare = ["dep:web-push-native", "dep:http"]
 # Tours in a GitHub repository (`StorageType=GitHub`): the HTTPS client for GitHub's API.
 github = ["dep:reqwest"]

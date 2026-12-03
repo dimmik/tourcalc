@@ -15,6 +15,10 @@ on:
       - '.vscode/**'
       - '.gitignore'
       - '.gitattributes'
+      # The Cloudflare Worker: built and deployed by worker-*.yml, never into the image
+      # (.dockerignore keeps cloudflare/ out of the context as well).
+      - 'cloudflare/**'
+      - '.github/workflows/worker-*.yml'
 
 # A newer push to prod cancels the build of the older one; a beta build is never touched.
 concurrency:

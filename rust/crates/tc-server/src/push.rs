@@ -67,7 +67,7 @@ impl PushStats {
         counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
-    #[cfg_attr(not(feature = "push"), allow(dead_code))]
+    #[cfg_attr(not(feature = "push-prepare"), allow(dead_code))]
     fn problem(&self, endpoint: &str, what: &str) {
         // The push service's host, not the endpoint: the rest of it is the subscription.
         let host = endpoint
@@ -104,6 +104,7 @@ impl PushStats {
 
 /// What came of one delivery. Only two answers matter to the caller: the subscription is
 /// still worth keeping, or the push service has said it is not.
+#[cfg_attr(not(feature = "push-prepare"), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Delivery {
     Sent,
@@ -135,10 +136,10 @@ pub struct WebPush {
     /// Both are read only when there is something to sign and send with them, which is
     /// behind `--features push`; without it the server still holds them, still answers with
     /// the public one, and simply has nothing to do with the rest.
-    #[cfg_attr(not(feature = "push"), allow(dead_code))]
+    #[cfg_attr(not(feature = "push-prepare"), allow(dead_code))]
     private_key: String,
     /// Who to contact about this server, as the push services ask.
-    #[cfg_attr(not(feature = "push"), allow(dead_code))]
+    #[cfg_attr(not(feature = "push-prepare"), allow(dead_code))]
     contact: String,
     stats: PushStats,
 }
@@ -167,8 +168,6 @@ impl WebPush {
     }
 }
 
-use futures_util::StreamExt;
-
 #[async_trait::async_trait]
 impl Notifier for WebPush {
     fn public_key(&self) -> &str {
@@ -179,16 +178,61 @@ impl Notifier for WebPush {
         Some(&self.stats)
     }
 
+    #[cfg(feature = "push")]
     async fn notify(
         &self,
         subscribers: Vec<Subscription>,
         tour_id: &str,
         message: &str,
     ) -> Vec<Subscription> {
+        self.notify_with(subscribers, tour_id, message, send_with_reqwest).await
+    }
+
+    #[cfg(not(feature = "push"))]
+    async fn notify(
+        &self,
+        subscribers: Vec<Subscription>,
+        _tour_id: &str,
+        _message: &str,
+    ) -> Vec<Subscription> {
+        for sub in &subscribers {
+            tracing::info!(
+                "would notify {} - built without --features push, so nothing was sent",
+                sub.url
+            );
+        }
+        Vec::new()
+    }
+}
+
+/// A push service's answer to one notification: its HTTP status, or why there was none.
+pub type Sent = Result<u16, String>;
+
+/// Preparing and counting, apart from sending: `--features push-prepare` builds this without
+/// an HTTP client - the Cloudflare Worker sends with `fetch` instead (`cloudflare/worker`).
+#[cfg(feature = "push-prepare")]
+impl WebPush {
+    /// Tells everybody subscribed, sending each notification with `send` - reqwest on the
+    /// server, `fetch` in the Worker - and answers the subscriptions the push services say
+    /// are finished with. Best-effort on purpose: a push service that is down, or a
+    /// subscription the browser has withdrawn, must not fail somebody's save.
+    pub async fn notify_with<F, Fut>(
+        &self,
+        subscribers: Vec<Subscription>,
+        tour_id: &str,
+        message: &str,
+        send: F,
+    ) -> Vec<Subscription>
+    where
+        F: Fn(http::Request<Vec<u8>>) -> Fut + Sync,
+        Fut: std::future::Future<Output = Sent> + Send,
+    {
+        use futures_util::StreamExt;
         if subscribers.is_empty() {
             return Vec::new();
         }
         let payload = WebPush::payload(tour_id, message);
+        let send = &send;
 
         // Several at a time rather than one after another: a phone whose push service is
         // slow used to hold up everybody else's notification, and a busy tour would have a
@@ -200,8 +244,10 @@ impl Notifier for WebPush {
             let payload = payload.clone();
             async move {
                 match self.prepare(&sub, &payload) {
-                    Ok(request) => (self.deliver(&sub, request).await == Delivery::Gone)
-                        .then_some(sub),
+                    Ok(request) => {
+                        let answer = send(request).await;
+                        (self.delivered(&sub, answer) == Delivery::Gone).then_some(sub)
+                    }
                     Err(e) => {
                         tracing::warn!("could not prepare a notification for {}: {e}", sub.url);
                         self.stats.count(&self.stats.unprepared);
@@ -216,13 +262,8 @@ impl Notifier for WebPush {
         .collect()
         .await
     }
-}
 
-impl WebPush {
-    /// The signed, encrypted request for one subscription.
-    ///
-    /// Always compiled: this is the part worth being sure about, and it needs no network.
-    #[cfg(feature = "push")]
+    /// The signed, encrypted request for one subscription. Needs no network.
     fn prepare(&self, sub: &Subscription, payload: &str) -> Result<http::Request<Vec<u8>>, String> {
         use base64::Engine;
         use web_push_native::jwt_simple::algorithms::ES256KeyPair;
@@ -260,41 +301,24 @@ impl WebPush {
             .map_err(|e| format!("could not encrypt: {e}"))
     }
 
-    #[cfg(not(feature = "push"))]
-    fn prepare(&self, _sub: &Subscription, _payload: &str) -> Result<(), String> {
-        Ok(())
-    }
-
-    #[cfg(feature = "push")]
-    async fn deliver(&self, sub: &Subscription, request: http::Request<Vec<u8>>) -> Delivery {
-        // Delivery is deliberately best-effort: a push service that is down, or a
-        // subscription the browser has withdrawn, must not fail somebody's save. The
-        // timeout is what keeps "down" from meaning "this errand never ends".
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(10))
-            .build()
-            .unwrap_or_default();
-        let (parts, body) = request.into_parts();
-        let mut send = client.post(parts.uri.to_string()).body(body);
-        for (name, value) in parts.headers.iter() {
-            send = send.header(name, value);
-        }
-        match send.send().await {
-            Ok(response) if response.status().is_success() => {
+    /// What the push service's answer means, counted.
+    fn delivered(&self, sub: &Subscription, answer: Sent) -> Delivery {
+        match answer {
+            Ok(status) if (200..300).contains(&status) => {
                 self.stats.count(&self.stats.delivered);
                 Delivery::Sent
             }
             // What a push service says when the subscription is finished with: 404 the
             // endpoint never existed, 410 the browser withdrew it. Anything else - the
             // service being down, a rate limit - is temporary and keeps its row.
-            Ok(response) if matches!(response.status().as_u16(), 404 | 410) => {
-                tracing::info!("{} is gone ({}), forgetting it", sub.url, response.status());
+            Ok(status @ (404 | 410)) => {
+                tracing::info!("{} is gone ({status}), forgetting it", sub.url);
                 Delivery::Gone
             }
-            Ok(response) => {
-                tracing::warn!("{} answered {}", sub.url, response.status());
+            Ok(status) => {
+                tracing::warn!("{} answered {status}", sub.url);
                 self.stats.count(&self.stats.refused);
-                self.stats.problem(&sub.url, &response.status().to_string());
+                self.stats.problem(&sub.url, &status.to_string());
                 Delivery::Sent
             }
             Err(e) => {
@@ -305,15 +329,25 @@ impl WebPush {
             }
         }
     }
+}
 
-    #[cfg(not(feature = "push"))]
-    async fn deliver(&self, sub: &Subscription, _request: ()) -> Delivery {
-        tracing::info!(
-            "would notify {} - built without --features push, so nothing was sent",
-            sub.url
-        );
-        Delivery::Sent
+/// One notification over HTTPS. The timeout is what keeps "down" from meaning "this errand
+/// never ends".
+#[cfg(feature = "push")]
+async fn send_with_reqwest(request: http::Request<Vec<u8>>) -> Sent {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .unwrap_or_default();
+    let (parts, body) = request.into_parts();
+    let mut send = client.post(parts.uri.to_string()).body(body);
+    for (name, value) in parts.headers.iter() {
+        send = send.header(name, value);
     }
+    send.send()
+        .await
+        .map(|r| r.status().as_u16())
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -336,7 +370,7 @@ mod tests {
     }
 
     /// The message a real browser subscription would receive: signed, encrypted, addressed.
-    #[cfg(feature = "push")]
+    #[cfg(feature = "push-prepare")]
     #[test]
     fn a_notification_is_prepared_for_a_real_subscription() {
         use base64::Engine;

@@ -11,8 +11,9 @@ crate-type = ["cdylib"]
 
 [dependencies]
 tc-core = { path = "../../rust/crates/tc-core" }
-# No MongoDB, no reqwest (push, GitHub): neither builds for wasm, and none is needed here.
-tc-server = { path = "../../rust/crates/tc-server", default-features = false }
+# No MongoDB, no reqwest: neither builds for wasm. Push is prepared by the server's code
+# (`push-prepare`) and sent with `fetch`.
+tc-server = { path = "../../rust/crates/tc-server", default-features = false, features = ["push-prepare"] }
 worker = "=0.8.7"
 axum = { version = "0.8", default-features = false }
 tower = { version = "0.5", features = ["util"] }
@@ -23,6 +24,8 @@ serde_json = "1"
 # The branch's archive, read when the object starts with nothing: gzip, as the server's
 # sealing already deflates with it.
 miniz_oxide = "0.8"
+# The archive read as it downloads (`Response::stream`).
+futures-util = { version = "0.3", default-features = false }
 # Randomness in a Worker comes from `crypto.getRandomValues`.
 getrandom = { version = "0.2", features = ["js"] }
 

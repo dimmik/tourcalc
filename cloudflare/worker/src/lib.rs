@@ -2,39 +2,105 @@
 //!
 //! The Worker hands every request it gets - the API, the text pages - to one Durable Object,
 //! and the object is the server: the same axum router `tc-server` builds (`api::routes`,
-//! `text::routes`), over the server's in-memory store. The client's files never reach here:
+//! `text::routes`), over a store of its own ([`tours`]). The client's files never reach here:
 //! Cloudflare serves them as static assets (`wrangler.toml`).
 //!
 //! Where the tours are, as with the server's GitHub store (`rust/github-store.md`):
 //! - **the repository is the truth**: a branch of its own (`GITHUB_BRANCH`) in `GITHUB_REPO`,
 //!   every file sealed with `STORE_KEY`, laid out as the server lays it out (`t/`, `v/`);
 //! - **the object's SQLite is the cache**, and the list of what is not written yet: a request's
-//!   changes are kept there before its answer goes, and the object's alarm writes them to the
-//!   branch 30 s later, everything waiting in one commit;
-//! - an object with nothing in its storage starts from the branch, read whole as one archive.
+//!   changes are in SQLite before its answer goes, and the object's alarm writes them to the
+//!   branch 30 s later, everything waiting in one commit - or, when that is a lot (a seed, a
+//!   move), in commits of [`COMMIT_BYTES`] one after another;
+//! - **memory holds the index** - every tour and version as a stub - and the tours last used,
+//!   up to a ceiling ([`tours::MEMORY_BYTES`]): never the versions, which are most of it;
+//! - an object with nothing in its storage starts from the branch, read as one archive as it
+//!   downloads ([`unpack`]);
+//! - **subscriptions to push** are rows in the same SQLite and the file `s` in the branch, as
+//!   the server's GitHub store keeps them; notifications go out with `fetch` ([`push`]).
 //!
-//! `POST /seed` (with the master key) adds tours from a seed file - the format `tc-server
+//! What `tc-server`'s `main` puts around the router, the Worker does as well: the cache headers,
+//! `x-tourcalc-version` and CORS are the same code (`tc_server::layers`); a text browser asking
+//! for one of the app's pages is sent to the text pages here, before the object; and a panic,
+//! which on this target cannot be caught and leaves its request with no answer, is a 504 after
+//! [`ANSWER_WITHIN`] (the object itself is made again for the next request).
+//!
+//! On the beta Worker only (`TEST_ROUTES`): `POST /seed` (with the master key) adds tours from a seed file - the format `tc-server
 //! import` reads. `POST /crash` (with the master key) drops the object as a failure would - how
 //! a restart between a save and its commit is tried.
 
-use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap, HashSet};
+mod push;
+mod tours;
+mod unpack;
+
+use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex};
 
-use tc_core::{Tour, TourId};
+use futures_util::StreamExt;
+use tc_core::Tour;
 use tc_server::github::seal::Keys;
-use tc_server::store::{InMemoryStore, Stale, TourStore};
+use tc_server::store::TourStore;
+use tours::{Tours, Written};
 use tower::ServiceExt;
 use worker::wasm_bindgen::JsValue;
 use worker::*;
 
+/// How long the object has to answer. A panic cannot be caught here (`panic = "abort"`, as
+/// on every wasm build with a stable compiler): the instance is made again for the next
+/// request, but the request it happened in is never answered, and a browser waits minutes for
+/// it. The slowest legitimate answer is the first one from an object starting from the branch
+/// - 4.6 s with more than prod has (`cloudflare/README.md`).
+const ANSWER_WITHIN: std::time::Duration = std::time::Duration::from_secs(30);
+
 #[event(fetch)]
 async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
+    // The app's own pages come here (`run_worker_first`) only to be looked at: a text browser
+    // is sent to the text pages, which is what `main` does, and anybody else gets the app.
+    let path = req.path();
+    if is_an_app_page(&path) {
+        if let Some(target) = text_browser_target(&req, &env, &path) {
+            let mut to = req.url()?;
+            to.set_path(&target);
+            to.set_query(None);
+            // Temporary: whether a reader wants the text pages is not something to write
+            // into their cache for good.
+            return Response::redirect_with_status(to, 307);
+        }
+        return env.assets("ASSETS")?.fetch_request(req).await;
+    }
+
     // One object, one server: the one place the tours are, and the one writer. Another name
     // (`STORE_OBJECT`) is an object with nothing in it - how a start from the branch is tried.
-    let name = env.var("STORE_OBJECT").map(|v| v.to_string()).unwrap_or_else(|_| "server".into());
+    // `tours` since the store moved to SQL (the object before, `server`, kept them as
+    // key-value pairs; its branch has them all, and the new one starts from it).
+    let name = env.var("STORE_OBJECT").map(|v| v.to_string()).unwrap_or_else(|_| "tours".into());
     let stub = env.durable_object("STORE")?.id_from_name(&name)?.get_stub()?;
-    stub.fetch_with_request(req).await
+    let answer = std::pin::pin!(stub.fetch_with_request(req));
+    let limit = std::pin::pin!(Delay::from(ANSWER_WITHIN));
+    match futures_util::future::select(answer, limit).await {
+        futures_util::future::Either::Left((answer, _)) => answer,
+        futures_util::future::Either::Right(_) => {
+            console_error!("no answer from the object in {} s: {path}", ANSWER_WITHIN.as_secs());
+            Response::error("The server did not answer in time", 504)
+        }
+    }
+}
+
+/// The app's pages - what `run_worker_first` routes here besides the server's own paths.
+fn is_an_app_page(path: &str) -> bool {
+    path == "/" || path == "/tourlist" || path.starts_with("/tour/") || path.starts_with("/goto/")
+}
+
+/// Where a text browser asking for this page goes, if it is one: `main`'s rule
+/// (`TextBrowserRedirectEnabled`, `TextBrowserAgents`, with the same defaults).
+fn text_browser_target(req: &Request, env: &Env, path: &str) -> Option<String> {
+    let setting = |name: &str| env.var(name).ok().map(|v| v.to_string());
+    if setting("TextBrowserRedirectEnabled").is_some_and(|v| v.eq_ignore_ascii_case("false")) {
+        return None;
+    }
+    let agents = tc_server::text::redirect::parse_agents(&setting("TextBrowserAgents").unwrap_or_else(|| "lynx;w3m;links".into()));
+    let ua = req.headers().get("User-Agent").ok().flatten().unwrap_or_default();
+    tc_server::text::redirect::target_for(&req.method().to_string(), path, &ua, &agents)
 }
 
 fn fail(e: impl std::fmt::Display) -> Error {
@@ -47,131 +113,18 @@ fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 /// Changes wait this long and go in one commit - the server's `GitHubFlushSeconds`.
 const WRITE_AFTER: std::time::Duration = std::time::Duration::from_secs(30);
+/// What one commit carries at most, sealed: a seed or a move is thousands of files, and one
+/// request to GitHub with all of them would be tens of MB - in memory twice over, as the
+/// files and as the request. The rest goes in the next commit, [`NEXT_BATCH_AFTER`] later.
+const COMMIT_BYTES: usize = 4 << 20;
+/// Between commits of a long write: GitHub allows 80 requests that make something a minute,
+/// and a commit is three.
+const NEXT_BATCH_AFTER: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// What the help page says about the store, shared between the object and the store it hands
-/// the router: the same fields the server's GitHub store gives (`/api/Info/storage`).
-#[derive(Default)]
-struct Written {
-    pending: usize,
-    last_written: Option<String>,
-    head: Option<String>,
-    last_error: Option<String>,
-    next_write_at: Option<f64>,
-}
-
-/// The server's in-memory store, and a note of every tour or version a request changed - so
-/// that the object can keep just those once the request is answered.
-struct Tracked {
-    inner: Arc<InMemoryStore>,
-    changed: Arc<Mutex<HashSet<String>>>,
-    written: Arc<Mutex<Written>>,
-    repo: String,
-}
-
-impl Tracked {
-    fn mark(&self, id: &str) {
-        locked(&self.changed).insert(id.to_owned());
-    }
-}
-
-#[async_trait::async_trait]
-impl TourStore for Tracked {
-    async fn get(&self, id: &TourId) -> Option<Arc<Tour>> {
-        self.inner.get(id).await
-    }
-    async fn list(&self, codes: Option<&[String]>, allowed: &(dyn for<'a> Fn(&'a Tour) -> bool + Sync)) -> Vec<Arc<Tour>> {
-        self.inner.list(codes, allowed).await
-    }
-    async fn page(
-        &self,
-        codes: Option<&[String]>,
-        allowed: &(dyn for<'a> Fn(&'a Tour) -> bool + Sync),
-        from: usize,
-        count: usize,
-    ) -> (Vec<Arc<Tour>>, usize) {
-        self.inner.page(codes, allowed, from, count).await
-    }
-    async fn count(&self, codes: Option<&[String]>, allowed: &(dyn for<'a> Fn(&'a Tour) -> bool + Sync)) -> usize {
-        self.inner.count(codes, allowed).await
-    }
-    async fn access_codes(&self, ids: &[String]) -> Vec<(String, String)> {
-        self.inner.access_codes(ids).await
-    }
-    async fn state_of(&self, id: &TourId) -> Option<(String, String)> {
-        self.inner.state_of(id).await
-    }
-    async fn store(&self, tour: Tour) {
-        let id = tour.id.as_str().to_owned();
-        self.inner.store(tour).await;
-        self.mark(&id);
-    }
-    async fn remove(&self, id: &TourId) -> bool {
-        let gone = self.inner.remove(id).await;
-        self.mark(id.as_str());
-        gone
-    }
-    async fn replace(
-        &self,
-        id: &TourId,
-        expected_state: &str,
-        next: Tour,
-        version_of: &(dyn for<'a> Fn(&'a Tour) -> Option<Tour> + Sync),
-    ) -> std::result::Result<(), Stale> {
-        // The version kept is a tour of its own, under its own id: noted as it is made.
-        let kept = Mutex::new(Vec::new());
-        let noting = |t: &Tour| {
-            let v = version_of(t);
-            if let Some(v) = &v {
-                locked(&kept).push(v.id.as_str().to_owned());
-            }
-            v
-        };
-        let done = self.inner.replace(id, expected_state, next, &noting).await;
-        if done.is_ok() {
-            self.mark(id.as_str());
-            for v in kept.into_inner().unwrap_or_else(|p| p.into_inner()) {
-                self.mark(&v);
-            }
-        }
-        done
-    }
-    async fn recomment(&self, version: &TourId, comment: &str) {
-        self.inner.recomment(version, comment).await;
-        self.mark(version.as_str());
-    }
-    async fn versions(&self, id: &TourId, from: usize, count: usize) -> (Vec<Arc<Tour>>, usize) {
-        self.inner.versions(id, from, count).await
-    }
-    fn status(&self, admin: bool) -> serde_json::Value {
-        let w = locked(&self.written);
-        let next = w.next_write_at.map(|at| ((at - Date::now().as_millis() as f64) / 1000.0).max(0.0).round() as u64);
-        let mut s = serde_json::json!({
-            "kind": "GitHub",
-            "emulated": false,
-            "pending": w.pending,
-            "lastWritten": w.last_written,
-            "nextWriteInSeconds": next,
-            "lastError": w.last_error.as_ref().map(|m| serde_json::json!({ "message": m })),
-        });
-        if admin {
-            s["repo"] = self.repo.clone().into();
-            s["head"] = w.head.clone().into();
-            s["inMemory"] = self.inner.len().into();
-            s["host"] = "Cloudflare Durable Object".into();
-        }
-        s
-    }
-}
-
-/// The running server: the router, and what the object needs to keep its storage in step.
+/// The running server: the router, and the store it reads and writes.
 struct App {
     router: axum::Router,
-    tours: Arc<InMemoryStore>,
-    changed: Arc<Mutex<HashSet<String>>>,
-    written: Arc<Mutex<Written>>,
-    /// Ids in the order they were first stored - the order of the tour list.
-    order: RefCell<Vec<String>>,
-    known: RefCell<HashSet<String>>,
+    tours: Tours,
 }
 
 /// What waits to be written, by path in the branch: the tour to write there (`Some(id)`) or
@@ -183,15 +136,21 @@ type Pending = BTreeMap<String, (Option<String>, u64)>;
 pub struct Store {
     state: State,
     env: Env,
-    app: RefCell<Option<Arc<App>>>,
+    app: std::cell::RefCell<Option<Arc<App>>>,
 }
 
 impl DurableObject for Store {
     fn new(state: State, env: Env) -> Self {
-        Store { state, env, app: RefCell::new(None) }
+        Store { state, env, app: std::cell::RefCell::new(None) }
     }
 
     async fn fetch(&self, mut req: Request) -> Result<Response> {
+        // The test routes, only where `TEST_ROUTES` opens them (the beta): on prod a seed
+        // could write over real tours, and a crash is a restart anybody with the key can cause.
+        let test_route = req.method() == Method::Post && matches!(req.path().as_str(), "/seed" | "/crash");
+        if test_route && self.var("TEST_ROUTES").as_deref() != Some("on") {
+            return Response::error("Not Found", 404);
+        }
         let app = self.app().await?;
         if req.path() == "/seed" && req.method() == Method::Post {
             return self.seed(&app, &mut req).await;
@@ -201,45 +160,58 @@ impl DurableObject for Store {
         }
         let request = to_axum(&mut req).await?;
         let answer = app.router.clone().oneshot(request).await.map_err(fail)?;
-        // Kept before the answer goes: an answered save is a stored one.
+        // Listed for the branch before the answer goes - the tours are in SQLite already.
         self.keep(&app).await?;
         from_axum(answer).await
     }
 
-    /// The commit: everything waiting, in one, on top of the branch's head.
+    /// The commit: what waits, in one - or as much as [`COMMIT_BYTES`] allows, and the rest
+    /// soon after.
     async fn alarm(&self) -> Result<Response> {
         let app = self.app().await?;
+        // Changed since the last answer: notifications run after it, and remove the
+        // subscriptions the push services say are gone.
+        self.keep(&app).await?;
         let pending = self.pending().await;
         if pending.is_empty() {
             return Response::ok("nothing waits");
         }
         let storage = self.state.storage();
-        let outcome = self.commit(&pending).await;
-        let mut w = locked(&app.written);
+        let outcome = self.commit(&app, &pending).await;
+        let written = app.tours.written().clone();
+        // The storage first, the help page's fields after: `written` is a std mutex, and one
+        // held across an `await` is one another event could ask for meanwhile - which on wasm
+        // is a panic, not a wait. (Input gates hold events back during storage calls today;
+        // nothing here should depend on that.)
         match outcome {
-            Ok(head) => {
+            Ok((head, done)) => {
                 // Only what was written: a change made meanwhile has a newer counter and waits.
                 let mut now = self.pending().await;
-                now.retain(|path, (_, n)| pending.get(path).map(|(_, m)| m) != Some(n));
+                now.retain(|path, (_, n)| !(done.contains(path) && pending.get(path).map(|(_, m)| m) == Some(n)));
                 storage.put("pending", &now).await?;
                 let at = tc_server::api::chrono_lite::Utc::from(tc_server::clock::now()).to_string();
                 storage.put("head", &head).await?;
                 storage.put("last-written", &at).await?;
                 storage.delete("last-error").await?;
+                let mut next = None;
+                if !now.is_empty() {
+                    // Left over from a long write: next soon. Changed meanwhile: as usual.
+                    let after = if done.len() < pending.len() { NEXT_BATCH_AFTER } else { WRITE_AFTER };
+                    storage.set_alarm(after).await?;
+                    next = Some(Date::now().as_millis() as f64 + after.as_millis() as f64);
+                }
+                let mut w = locked(&written);
                 w.pending = now.len();
                 w.head = Some(head);
                 w.last_written = Some(at);
                 w.last_error = None;
-                w.next_write_at = None;
-                if !now.is_empty() {
-                    storage.set_alarm(WRITE_AFTER).await?;
-                    w.next_write_at = Some(Date::now().as_millis() as f64 + WRITE_AFTER.as_millis() as f64);
-                }
+                w.next_write_at = next;
             }
             Err(e) => {
                 let message = e.to_string();
                 storage.put("last-error", &message).await?;
                 storage.set_alarm(WRITE_AFTER).await?;
+                let mut w = locked(&written);
                 w.last_error = Some(message);
                 w.next_write_at = Some(Date::now().as_millis() as f64 + WRITE_AFTER.as_millis() as f64);
             }
@@ -249,84 +221,53 @@ impl DurableObject for Store {
 }
 
 impl Store {
-    /// The server, made on the first request after the object woke: every tour read back from
-    /// the object's storage - or, when that is empty, from the branch.
+    /// The server, made on the first request after the object woke: the index read from
+    /// SQLite - or, when the object has not been filled yet, every tour from the branch.
     async fn app(&self) -> Result<Arc<App>> {
         if let Some(app) = self.app.borrow().as_ref() {
             return Ok(app.clone());
         }
+        let began = Date::now().as_millis();
         let storage = self.state.storage();
-        let mut texts = HashMap::new();
-        let all = storage.list().await?;
-        for entry in all.entries() {
-            let entry: worker::js_sys::Array = entry.map_err(|e| fail(format!("{e:?}")))?.into();
-            if let (Some(key), Some(text)) = (entry.get(0).as_string(), entry.get(1).as_string()) {
-                if let Some(id) = key.strip_prefix("t:") {
-                    texts.insert(id.to_owned(), text);
-                }
-            }
-        }
-        let mut order: Vec<String> = storage.get("order").await.ok().flatten().unwrap_or_default();
-        if texts.is_empty() {
-            // Nothing here: a new object, or its storage lost. The branch has it all - and
-            // what came from it is written already: its head is noted, nothing waits.
-            let (head, files) = self.from_branch().await?;
-            for (id, text) in files {
-                storage.put(&format!("t:{id}"), &text).await?;
-                order.push(id.clone());
-                texts.insert(id, text);
-            }
-            storage.put("order", &order).await?;
-            if let Some(head) = head {
-                storage.put("head", &head).await?;
-            }
-        }
-        let tours = Arc::new(InMemoryStore::empty());
-        let mut known = HashSet::new();
-        let mut listed = Vec::new();
-        // In the order they came; anything the order misses (it should not) after them.
-        let mut ids: Vec<String> = order.into_iter().filter(|id| texts.contains_key(id)).collect();
-        let rest: Vec<String> = texts.keys().filter(|id| !ids.contains(id)).cloned().collect();
-        ids.extend(rest);
-        for id in ids {
-            if known.contains(&id) {
-                continue;
-            }
-            if let Ok(tour) = Tour::from_json(&texts[&id]) {
-                tours.store(tour).await;
-                known.insert(id.clone());
-                listed.push(id);
-            }
-        }
-
         let written = Arc::new(Mutex::new(Written {
             pending: self.pending().await.len(),
             last_written: storage.get("last-written").await.ok().flatten(),
             head: storage.get("head").await.ok().flatten(),
             last_error: storage.get("last-error").await.ok().flatten(),
             next_write_at: storage.get_alarm().await.ok().flatten().map(|t| t as f64),
+            started: None,
         }));
-        let changed = Arc::new(Mutex::new(HashSet::new()));
-        let store = Tracked {
-            inner: tours.clone(),
-            changed: changed.clone(),
-            written: written.clone(),
-            repo: format!("{}@{}", self.var("GITHUB_REPO").unwrap_or_default(), self.var("GITHUB_BRANCH").unwrap_or_default()),
+        let repo = format!("{}@{}", self.var("GITHUB_REPO").unwrap_or_default(), self.var("GITHUB_BRANCH").unwrap_or_default());
+        let filled: bool = storage.get("filled").await.ok().flatten().unwrap_or(false);
+        let tours = Tours::open(storage.sql(), self.keys()?, written.clone(), repo)?;
+        let how = if filled {
+            "its own storage"
+        } else {
+            // Nothing here, or a start from the branch that did not finish: from the branch,
+            // all of it - and what came from it is written already: its head is noted.
+            tours.clear()?;
+            let head = self.from_branch(&tours).await?;
+            if let Some(head) = &head {
+                storage.put("head", head).await?;
+            }
+            locked(&written).head = head;
+            storage.put("filled", true).await?;
+            "the branch"
         };
-        let state = self.server_state(Box::new(store))?;
+        // The time only for a start from the branch: a Worker's clock stands still between
+        // two waits for I/O, and SQL here is synchronous - read from SQLite, it says 0 ms.
+        let c = tours.counts();
+        let took = if filled { String::new() } else { format!(" in {} ms", Date::now().as_millis() - began) };
+        locked(&written).started = Some(format!("from {how}: {} tours, {} versions{took}", c.0, c.1));
+
+        let state = self.server_state(&tours)?;
         let router = axum::Router::new()
             .merge(tc_server::api::routes(state.clone()))
             .merge(tc_server::text::routes().with_state(state))
             .route("/service-worker.js", axum::routing::get(tc_server::retire_the_old_service_worker));
-        let app = Arc::new(App { router, tours, changed, written, order: RefCell::new(listed), known: RefCell::new(known) });
+        let router = tc_server::layers::around(router, &self.var("BUILD_TYPE").unwrap_or_else(|| "cloudflare".into()));
+        let app = Arc::new(App { router, tours });
         *self.app.borrow_mut() = Some(app.clone());
-
-        // Never written to the branch (the tours were here before it was): all of it waits.
-        if app.written.lock().map(|w| w.head.is_none()).unwrap_or(false) {
-            let ids: Vec<String> = app.order.borrow().clone();
-            locked(&app.changed).extend(ids);
-            self.keep(&app).await?;
-        }
         Ok(app)
     }
 
@@ -343,19 +284,9 @@ impl Store {
         Keys::from_setting(&self.var("STORE_KEY").ok_or_else(|| fail("STORE_KEY is not set"))?).map_err(|e| fail(e.0))
     }
 
-    /// Where a tour or a version lives in the branch - as the server's GitHub store has it.
-    fn path_of(&self, keys: &Keys, json: &str) -> Option<String> {
-        let tour = Tour::from_json(json).ok()?;
-        Some(if tc_server::fields::is_version(&tour) {
-            keys.version_path(&tc_server::fields::str_of(&tour, tc_server::fields::VERSION_FOR), tour.id.as_str())
-        } else {
-            keys.tour_path(tour.id.as_str())
-        })
-    }
-
     /// What `main` puts together from the environment, from the Worker's variables and
     /// secrets instead.
-    fn server_state(&self, store: Box<dyn TourStore>) -> Result<tc_server::state::Shared> {
+    fn server_state(&self, tours: &Tours) -> Result<tc_server::state::Shared> {
         let mut cfg = tc_server::config::Config::from_env();
         let flag = |name: &str, default: bool| self.var(name).and_then(|v| v.trim().parse().ok()).unwrap_or(default);
         cfg.master_key = self.var("MasterKey").ok_or_else(|| fail("MasterKey is not set"))?;
@@ -367,12 +298,19 @@ impl Store {
         cfg.menu_versioning = flag("TourMenuVersioning", false);
         cfg.version_editable = flag("TourVersionEditable", false);
         let signer = tc_server::auth::Signer_::from_base64(&cfg.private_key_b64).map_err(fail)?;
+        // The same settings as the server's; without both keys, silence - as there.
+        let push: Box<dyn tc_server::push::Notifier> = match tc_server::push::WebPush::new(
+            &self.var("PushNotificationPublicKey").unwrap_or_default(),
+            &self.var("PushNotificationPrivateKey").unwrap_or_default(),
+            &self.var("PushNotificationMailto").unwrap_or_default(),
+        ) {
+            Some(real) => Box::new(push::FetchPush(real)),
+            None => Box::new(tc_server::push::Silent),
+        };
         Ok(Arc::new(tc_server::state::AppState {
-            store,
-            // Kept in memory only: lost when the object sleeps. Nothing is sent anyway - push
-            // needs reqwest, which this build goes without.
-            subscriptions: Box::new(tc_server::subscriptions::InMemorySubscriptions::default()),
-            push: Box::new(tc_server::push::Silent),
+            store: Box::new(tours.clone()),
+            subscriptions: Box::new(tours.clone()),
+            push,
             signer,
             master_key: cfg.master_key.clone(),
             token_valid_minutes: cfg.token_valid_minutes,
@@ -397,60 +335,48 @@ impl Store {
         self.state.storage().get::<Pending>("pending").await.ok().flatten().unwrap_or_default()
     }
 
-    /// Writes what the last request changed to the object's storage, and lists it for the
-    /// branch.
+    /// Lists what the last request changed for the branch, and sets the alarm that writes it.
     async fn keep(&self, app: &App) -> Result<()> {
-        let ids: Vec<String> = locked(&app.changed).drain().collect();
-        if ids.is_empty() {
+        let changes = app.tours.drain_changed();
+        if changes.is_empty() {
             return Ok(());
         }
-        let keys = self.keys()?;
         let storage = self.state.storage();
-        let mut pending = self.pending().await;
-        let mut counter: u64 = storage.get("counter").await.ok().flatten().unwrap_or(0);
-        let mut reordered = false;
-        for id in ids {
-            counter += 1;
-            let key = format!("t:{id}");
-            match app.tours.get(&TourId::new(id.clone())).await {
-                Some(tour) => {
-                    let json = tour.to_json().map_err(fail)?;
-                    if let Some(path) = self.path_of(&keys, &json) {
-                        pending.insert(path, (Some(id.clone()), counter));
-                    }
-                    storage.put(&key, &json).await?;
-                    if app.known.borrow_mut().insert(id.clone()) {
-                        app.order.borrow_mut().push(id);
-                        reordered = true;
-                    }
+        let listed = async {
+            let mut pending = self.pending().await;
+            let mut counter: u64 = storage.get("counter").await.ok().flatten().unwrap_or(0);
+            for (path, id) in changes.iter().cloned() {
+                counter += 1;
+                pending.insert(path, (id, counter));
+            }
+            storage.put("counter", counter).await?;
+            storage.put("pending", &pending).await?;
+            let mut next = None;
+            if storage.get_alarm().await?.is_none() {
+                storage.set_alarm(WRITE_AFTER).await?;
+                next = Some(Date::now().as_millis() as f64 + WRITE_AFTER.as_millis() as f64);
+            }
+            Ok::<_, Error>((pending.len(), next))
+        }
+        .await;
+        match listed {
+            Ok((waiting, next)) => {
+                // After the awaits, not across them (see `alarm`).
+                let written = app.tours.written().clone();
+                let mut w = locked(&written);
+                w.pending = waiting;
+                if next.is_some() {
+                    w.next_write_at = next;
                 }
-                None => {
-                    // Its path is in what was kept of it.
-                    let old: Option<String> = storage.get(&key).await.ok().flatten();
-                    if let Some(path) = old.and_then(|j| self.path_of(&keys, &j)) {
-                        pending.insert(path, (None, counter));
-                    }
-                    storage.delete(&key).await?;
-                    if app.known.borrow_mut().remove(&id) {
-                        app.order.borrow_mut().retain(|x| x != &id);
-                        reordered = true;
-                    }
-                }
+                Ok(())
+            }
+            Err(e) => {
+                // Not lost: the tours are in SQLite, but the branch would learn of them only at
+                // their next change. Back on the list, for the next request or alarm to keep.
+                app.tours.put_back(changes);
+                Err(e)
             }
         }
-        if reordered {
-            let order = app.order.borrow().clone();
-            storage.put("order", order).await?;
-        }
-        storage.put("counter", counter).await?;
-        storage.put("pending", &pending).await?;
-        let mut w = locked(&app.written);
-        w.pending = pending.len();
-        if storage.get_alarm().await?.is_none() {
-            storage.set_alarm(WRITE_AFTER).await?;
-            w.next_write_at = Some(Date::now().as_millis() as f64 + WRITE_AFTER.as_millis() as f64);
-        }
-        Ok(())
     }
 
     /// The object dropped as a failure drops it - `ctx.abort()`, or a panic with `?panic`: what
@@ -475,7 +401,8 @@ impl Store {
     }
 
     /// Tours from a seed file - a JSON array, as `tc-server import` reads - added or written
-    /// over. Only with the master key.
+    /// over. Only with the master key. A big one goes in parts, a request each: the array is
+    /// read whole.
     async fn seed(&self, app: &App, req: &mut Request) -> Result<Response> {
         let key = req.headers().get("x-master-key")?.unwrap_or_default();
         if key.is_empty() || self.var("MasterKey").as_deref() != Some(key.as_str()) {
@@ -488,15 +415,15 @@ impl Store {
             let Ok(tour) = Tour::from_json(&v.to_string()) else { continue };
             let id = tour.id.as_str().to_owned();
             // The first of a repeated id wins, as the server's own seed reading has it.
-            if id.is_empty() || !seen.insert(id.clone()) {
+            if id.is_empty() || !seen.insert(id) {
                 continue;
             }
             app.tours.store(tour).await;
-            locked(&app.changed).insert(id);
             added += 1;
         }
         self.keep(app).await?;
-        Response::from_json(&serde_json::json!({ "stored": added, "inMemory": app.tours.len() }))
+        let c = app.tours.counts();
+        Response::from_json(&serde_json::json!({ "stored": added, "tours": c.0, "versions": c.1 }))
     }
 
     // --- the branch -------------------------------------------------------------------------
@@ -566,27 +493,46 @@ impl Store {
         Ok(sha)
     }
 
-    /// Everything waiting as one commit: the head, its tree, a tree on top of it, the commit,
-    /// the branch moved - five requests however many files. The branch moved by somebody else
-    /// meanwhile: once more on top of where it is now.
-    async fn commit(&self, pending: &Pending) -> Result<String> {
+    /// What waits as one commit - up to [`COMMIT_BYTES`] of it - on top of the branch's head:
+    /// the head, its tree, a tree on top of it, the commit, the branch moved - five requests
+    /// however many files. The branch moved by somebody else meanwhile: once more on top of
+    /// where it is now. Answers the new head and the paths it wrote.
+    async fn commit(&self, app: &App, pending: &Pending) -> Result<(String, HashSet<String>)> {
         let keys = self.keys()?;
-        let storage = self.state.storage();
         let mut entries = Vec::new();
+        let mut done = HashSet::new();
+        let mut bytes = 0;
         for (path, (id, _)) in pending {
+            if bytes >= COMMIT_BYTES {
+                break;
+            }
             match id {
+                Some(id) if id == tours::SUBSCRIPTIONS => {
+                    let text = keys.seal(path, app.tours.subscriptions_json()?.as_bytes());
+                    bytes += text.len();
+                    entries.push(serde_json::json!({ "path": path, "mode": "100644", "type": "blob", "content": text }));
+                }
                 Some(id) => {
-                    let Some(json) = storage.get::<String>(&format!("t:{id}")).await.ok().flatten() else { continue };
+                    // Gone since (removed after the change was listed): its removal is listed too.
+                    let Some(json) = app.tours.json_of(id) else {
+                        done.insert(path.clone());
+                        continue;
+                    };
                     let text = keys.seal(path, json.as_bytes());
+                    bytes += text.len();
                     entries.push(serde_json::json!({ "path": path, "mode": "100644", "type": "blob", "content": text }));
                 }
                 None => entries.push(serde_json::json!({ "path": path, "mode": "100644", "type": "blob", "sha": null })),
             }
+            done.insert(path.clone());
         }
         let branch = self.branch()?;
         let mut last = String::new();
         for _ in 0..2 {
             let head = self.head().await?;
+            if entries.is_empty() {
+                return Ok((head, done));
+            }
             let base = Self::sha(&self.ok(Method::Get, &format!("/git/commits/{head}"), None).await?, "/tree/sha");
             let (status, tree) =
                 self.github(Method::Post, "/git/trees", Some(serde_json::json!({ "base_tree": base, "tree": entries }))).await?;
@@ -606,99 +552,67 @@ impl Store {
             let (status, r) =
                 self.github(Method::Patch, &format!("/git/refs/heads/{branch}"), Some(serde_json::json!({ "sha": sha, "force": false }))).await?;
             if (200..300).contains(&status) {
-                return Ok(sha);
+                return Ok((sha, done));
             }
             last = format!("GitHub answered {status} to moving the branch: {}", r.get("message").and_then(|m| m.as_str()).unwrap_or(""));
         }
         Err(fail(last))
     }
 
-    /// The branch's head and every tour and version in it, opened: `(id, json)`. Read as one
-    /// archive of that very commit - one request however many files, where a request a file
-    /// would run into the Worker's limit of requests out (50 on the free plan).
-    async fn from_branch(&self) -> Result<(Option<String>, Vec<(String, String)>)> {
+    /// Every tour and version in the branch, into `tours`; the branch's head, or `None` when
+    /// there is no branch yet. Read as one archive of that very commit - one request however
+    /// many files, where a request a file would run into the Worker's limit of requests out
+    /// (50 on the free plan) - and unpacked as it downloads.
+    async fn from_branch(&self, tours: &Tours) -> Result<Option<String>> {
         let branch = self.branch()?;
         let (status, r) = self.github(Method::Get, &format!("/git/ref/heads/{branch}"), None).await?;
         if status != 200 {
-            return Ok((None, Vec::new()));
+            return Ok(None);
         }
         let head = Self::sha(&r, "/object/sha");
         let mut resp = self.github_raw(Method::Get, &format!("/repos/{}/tarball/{head}", self.repo()?), None).await?;
         if resp.status_code() != 200 {
             return Err(fail(format!("GitHub answered {} to the archive of {branch}", resp.status_code())));
         }
-        let gz = resp.bytes().await?;
         let keys = self.keys()?;
-        let mut out = Vec::new();
+        let mut read = 0;
         let mut unreadable = 0;
-        for (path, bytes) in untar(&gunzip(&gz)?) {
-            if !(path.starts_with("t/") || path.starts_with("v/")) {
-                continue;
+        let mut unpack = unpack::Unpack::default();
+        let mut file = |path: &str, bytes: &[u8]| -> std::result::Result<(), String> {
+            if path == tc_server::github::seal::SUBSCRIPTIONS {
+                let text = String::from_utf8_lossy(bytes);
+                // Unreadable (another key): left alone - the first new subscription writes it over.
+                if let Some(json) = keys.open(path, &text).ok().and_then(|p| String::from_utf8(p).ok()) {
+                    tours.load_subscriptions(&json).map_err(|e| e.to_string())?;
+                }
+                return Ok(());
             }
-            let text = String::from_utf8_lossy(&bytes).into_owned();
-            match keys.open(&path, &text).ok().and_then(|p| String::from_utf8(p).ok()) {
-                Some(json) => match Tour::from_json(&json) {
-                    Ok(t) => out.push((t.id.as_str().to_owned(), json)),
-                    Err(_) => unreadable += 1,
-                },
+            if !(path.starts_with("t/") || path.starts_with("v/")) {
+                return Ok(());
+            }
+            let text = String::from_utf8_lossy(bytes);
+            let opened = keys.open(path, &text).ok().and_then(|p| String::from_utf8(p).ok());
+            match opened.and_then(|json| Tour::from_json(&json).ok().map(|t| (t, json))) {
+                Some((tour, json)) => {
+                    tours.load_from_branch(tour, &json).map_err(|e| e.to_string())?;
+                    read += 1;
+                }
                 None => unreadable += 1,
             }
+            Ok(())
+        };
+        let mut stream = resp.stream()?;
+        while let Some(chunk) = stream.next().await {
+            unpack.feed(&chunk?, &mut file).map_err(fail)?;
         }
-        if out.is_empty() && unreadable > 0 {
+        if !unpack.finished() {
+            return Err(fail(format!("the archive of {branch} ended early, after {} file(s)", unpack.files)));
+        }
+        if read == 0 && unreadable > 0 {
             return Err(fail(format!("STORE_KEY opens none of the {unreadable} file(s) in {branch}: not the key they were sealed with")));
         }
-        Ok((Some(head), out))
+        Ok(Some(head))
     }
-}
-
-/// A gzip file's contents.
-fn gunzip(gz: &[u8]) -> Result<Vec<u8>> {
-    if gz.len() < 18 || gz[0] != 0x1f || gz[1] != 0x8b || gz[2] != 8 {
-        return Err(fail("the archive is not gzip"));
-    }
-    let flags = gz[3];
-    let mut at = 10;
-    if flags & 4 != 0 {
-        at += 2 + u16::from_le_bytes([gz[at], gz[at + 1]]) as usize;
-    }
-    for bit in [8u8, 16] {
-        if flags & bit != 0 {
-            while at < gz.len() && gz[at] != 0 {
-                at += 1;
-            }
-            at += 1;
-        }
-    }
-    if flags & 2 != 0 {
-        at += 2;
-    }
-    miniz_oxide::inflate::decompress_to_vec(&gz[at..gz.len() - 8]).map_err(|_| fail("the archive does not inflate"))
-}
-
-/// The files in a tar archive, as `(path, contents)`, the first directory of each path (the
-/// one GitHub names after the repository and the commit) left off.
-fn untar(tar: &[u8]) -> Vec<(String, Vec<u8>)> {
-    let mut files = Vec::new();
-    let mut at = 0;
-    while at + 512 <= tar.len() {
-        let head = &tar[at..at + 512];
-        if head.iter().all(|b| *b == 0) {
-            break;
-        }
-        let text = |r: std::ops::Range<usize>| String::from_utf8_lossy(&head[r]).trim_end_matches('\0').to_owned();
-        let size = usize::from_str_radix(text(124..136).trim(), 8).unwrap_or(0);
-        let kind = head[156];
-        let prefix = text(345..500);
-        let name = if prefix.is_empty() { text(0..100) } else { format!("{prefix}/{}", text(0..100)) };
-        let body = at + 512;
-        if (kind == b'0' || kind == 0) && body + size <= tar.len() {
-            if let Some((_, path)) = name.split_once('/') {
-                files.push((path.to_owned(), tar[body..body + size].to_vec()));
-            }
-        }
-        at = body + size.div_ceil(512) * 512;
-    }
-    files
 }
 
 /// The Worker's request as the router takes it.
