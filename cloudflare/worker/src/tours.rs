@@ -344,15 +344,13 @@ impl Tours {
         Ok(())
     }
 
-    fn put(&self, i: &mut Inner, tour: Tour) {
-        match tour.to_json() {
-            Ok(json) => {
-                if let Err(e) = self.write(i, tour, &json, true) {
-                    worker::console_error!("tours: a tour is not written: {e}");
-                }
-            }
-            Err(e) => worker::console_error!("tours: {} does not write as JSON: {e}", tour.id.as_str()),
-        }
+    /// Writes a tour; an error means neither its row nor memory changed. Callers that cannot
+    /// say so (`store`) log it.
+    fn put(&self, i: &mut Inner, tour: Tour) -> worker::Result<()> {
+        let json = tour
+            .to_json()
+            .map_err(|e| worker::Error::RustError(format!("{} does not write as JSON: {e}", tour.id.as_str())))?;
+        self.write(i, tour, &json, true)
     }
 
     /// A tour by id: from memory, or from its row - and then kept in memory, unless a version.
@@ -465,7 +463,11 @@ impl TourStore for Tours {
 
     async fn store(&self, tour: Tour) {
         let mut i = locked(&self.core.inner);
-        self.put(&mut i, tour);
+        // The trait has no way to say it failed (a new tour is answered with its id either
+        // way); the log is all there is.
+        if let Err(e) = self.put(&mut i, tour) {
+            worker::console_error!("tours: a tour is not written: {e}");
+        }
     }
 
     async fn remove(&self, id: &TourId) -> bool {
@@ -493,10 +495,23 @@ impl TourStore for Tours {
         if stored_state != expected_state {
             return Err(Stale(stored_state));
         }
-        if let Some(version) = version_of(&stored) {
-            self.put(&mut i, version);
+        // The tour first, and a row that is not written is a 409, as MongoDB's store answers
+        // a failed write: the client reads the tour again and sends its change once more.
+        // Before, `put` only logged it and the save was answered 200 - the change was gone
+        // and its sender told it was kept (one save of 554 in the load test of 03.12.2026,
+        // README "Нагрузка"). `write` touches nothing in memory when the row fails, so the
+        // tour is still the one that was there.
+        let version = version_of(&stored);
+        if let Err(e) = self.put(&mut i, next) {
+            worker::console_error!("tours: {} is not saved, answered 409: {e}", id.as_str());
+            return Err(Stale(stored_state));
         }
-        self.put(&mut i, next);
+        // The version after it: losing a history entry is the lesser harm, as in MongoDB's.
+        if let Some(version) = version {
+            if let Err(e) = self.put(&mut i, version) {
+                worker::console_error!("tours: a version of {} is not kept: {e}", id.as_str());
+            }
+        }
         Ok(())
     }
 
