@@ -291,6 +291,9 @@ pub enum ApiError {
     /// Somebody else saved first. The client has to reload and redo, and telling it apart
     /// from a plain failure is the whole point of the soft lock.
     Conflict(String),
+    /// The store could not write it; nothing changed. The client keeps the change and sends
+    /// it again later.
+    NotWritten(String),
 }
 
 impl IntoResponse for ApiError {
@@ -301,6 +304,7 @@ impl IntoResponse for ApiError {
             ApiError::Forbidden(m) => (StatusCode::FORBIDDEN, m),
             ApiError::BadRequest(m) => (StatusCode::BAD_REQUEST, m),
             ApiError::Conflict(m) => (StatusCode::CONFLICT, m),
+            ApiError::NotWritten(m) => (StatusCode::SERVICE_UNAVAILABLE, m),
         };
         (code, message).into_response()
     }

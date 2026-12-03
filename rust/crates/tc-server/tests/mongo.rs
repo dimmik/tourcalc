@@ -96,7 +96,7 @@ async fn the_soft_lock_is_the_databases_job() {
         .replace(&tour.id, "state-one", theirs, &|_| None)
         .await;
     let stale = outcome.expect_err("the second save is told no");
-    assert_eq!(stale.0, "state-two", "and told what it is now");
+    assert!(matches!(&stale, tc_server::store::Refused::Stale(now) if now == "state-two"), "and told what it is now: {stale:?}");
     assert_eq!(store.get(&tour.id).await.unwrap().name, "Changed");
 }
 

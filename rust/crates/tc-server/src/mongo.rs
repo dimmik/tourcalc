@@ -14,7 +14,7 @@
 //! at the edge, in both directions. Getting this wrong would not fail: it would quietly
 //! write strings into a database the C# then refuses to read.
 
-use crate::store::{Stale, TourStore};
+use crate::store::{Refused, TourStore};
 use crate::subscriptions::{Subscription, SubscriptionStore};
 use bson::{doc, Document};
 use futures_util::TryStreamExt;
@@ -428,10 +428,10 @@ impl TourStore for MongoStore {
         Some((code, state))
     }
 
-    async fn store(&self, tour: Tour) {
+    async fn store(&self, tour: Tour) -> bool {
         let Some(document) = to_document(&tour) else {
             tracing::error!("could not turn a tour into a document: {}", tour.id);
-            return;
+            return false;
         };
         let id = tour.id.as_str().to_owned();
         if let Err(e) = self
@@ -441,7 +441,9 @@ impl TourStore for MongoStore {
             .await
         {
             tracing::error!("MongoDB write failed for {id}: {e}");
+            return false;
         }
+        true
     }
 
     async fn remove(&self, id: &TourId) -> bool {
@@ -460,16 +462,16 @@ impl TourStore for MongoStore {
         expected_state: &str,
         next: Tour,
         version_of: &(dyn for<'a> Fn(&'a Tour) -> Option<Tour> + Sync),
-    ) -> Result<(), Stale> {
+    ) -> Result<(), Refused> {
         // The soft lock, done by the database: the update only matches while StateGUID is
         // still what the caller saw. Two saves at once cannot both match, so one of them is
         // told - which is the same guarantee the in-memory store gets from its write lock,
         // without this process having to be the only one writing.
         let Some(previous) = self.get(id).await else {
-            return Err(Stale(String::new()));
+            return Err(Refused::Stale(String::new()));
         };
         let Some(document) = to_document(&next) else {
-            return Err(Stale(String::new()));
+            return Err(Refused::NotWritten("could not turn the tour into a document".into()));
         };
 
         let matched = self
@@ -481,7 +483,7 @@ impl TourStore for MongoStore {
             .await
             .map_err(|e| {
                 tracing::error!("MongoDB write failed: {e}");
-                Stale(String::new())
+                Refused::NotWritten(e.to_string())
             })?;
 
         if matched.matched_count == 0 {
@@ -491,7 +493,7 @@ impl TourStore for MongoStore {
                 .await
                 .map(|t| crate::fields::str_of(&t, crate::fields::STATE))
                 .unwrap_or_default();
-            return Err(Stale(now));
+            return Err(Refused::Stale(now));
         }
 
         // The version is written after the tour rather than with it. Two writes, and no
