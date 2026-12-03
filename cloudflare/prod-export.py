@@ -8,6 +8,10 @@ the script:
     bash beta-ssh.sh 'python3 - /root/config/tourcalc.env http://127.0.0.1:8080' \\
         < cloudflare/prod-export.py > prod.json 2> export.log
 
+A Worker is read the same way from here, with its key file instead of the env file:
+
+    python3 cloudflare/prod-export.py /home/ad/tourcalc/cf-masterkey https://tc-cf.dimmik.org > prod.json
+
 The JSON array goes to stdout - each tour, then its versions, the shape `tc-server import` and
 the Worker's `/seed` read - written as it is fetched; progress goes to stderr. The tours are
 people's data: the file belongs outside the repository.
@@ -18,10 +22,15 @@ out.
 import json, sys, time, urllib.parse, urllib.request
 
 ENV, BASE = sys.argv[1], sys.argv[2].rstrip("/")
+text = open(ENV).read()
 key = ""
-for line in open(ENV):
+for line in text.splitlines():
     if line.startswith("MasterKey="):
         key = line.split("=", 1)[1].strip().strip('"')
+# A file with the key alone (a Worker's, e.g. cf-masterkey) is the key.
+if not key and "MasterKey" not in text and "\n" not in text.strip():
+    key = text.strip()
+del text
 if not key:
     raise SystemExit("no MasterKey line")
 

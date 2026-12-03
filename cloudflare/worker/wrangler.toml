@@ -19,11 +19,13 @@ command = "cargo install -q worker-build --version 0.8.7 --locked && worker-buil
 [vars]
 BUILD_TYPE = "cloudflare"
 # The tours: a branch of its own in the store repository - the beta server writes to master
-# there, and a branch per store keeps them apart (see ../README.md). Prod's tours since the move
-# of 02.12.2026: object `prod`, branch `cf-prod` (before it, `tours` / `cf-worker` held test copies).
-GITHUB_REPO = "dimmik/tc-strg-test"
-GITHUB_BRANCH = "cf-prod"
-STORE_OBJECT = "prod"
+# there, and a branch per store keeps them apart (see ../README.md). Prod's tours since 03.12.2026:
+# a repository of their own, dimmik/tc-strg, branch `prod`, object `prod2`, sealed with a key of
+# their own. From the move of 02.12 until then: object `prod`, branch `cf-prod` in tc-strg-test
+# (before it, `tours` / `cf-worker` held test copies).
+GITHUB_REPO = "dimmik/tc-strg"
+GITHUB_BRANCH = "prod"
+STORE_OBJECT = "prod2"
 # Who the push services may contact about this sender (VAPID `sub`): the site, not a mailbox.
 # The keys are secrets (`cf-secrets.sh`).
 PushNotificationMailto = "https://tc-cf.dimmik.org"
