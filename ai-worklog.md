@@ -339,6 +339,8 @@
 | 2026-12-08 | Лишние процессы: 3 `wrangler tail`, `mongod` | — | Opus 5.5 | 23 % | 10:34 → 10:36 | ≈ 2 мин | оценку не дал — пропуск; остались от прогонов 03.12 (мои), остановлены; ушли в swap — выходили ≈ 20 с |
 | 2026-12-08 | Разбор: 16 ГБ в `/home/ad/tourcalc` | — | Opus 5.5 | 24 % | 10:39 → 10:40 | ≈ 1 мин | оценку не дал — пропуск; 15,5 ГБ — кэш `target` |
 | 2026-12-08 | Почистить кэш сборки и автоочистка после 4 ч простоя | ≈ 10 мин | Opus 5.5 | 25 % | 10:41 → 10:47 | ≈ 6 мин | `~/tools/clean-build-cache/clean.sh` + таймер systemd --user (вне репозитория); освобождено 15,3 ГБ; `systemctl enable` не пропустила проверка разрешений — ссылка в `timers.target.wants` руками |
+| 2026-12-08 | Разбор: 9 предупреждений Dependabot | ≈ 10 мин | Opus 5.5 | 28 % | 10:44 → 10:46 | ≈ 2 мин | rustls (5) и cookie (1, не собирается) — `cargo update`; rsa — через web-push-native 0.5, RSA не используется; 2 high — ASP.NET Core в неразвёрнутом C#. Факт в 5 раз меньше оценки: всё нашлось через API и `cargo tree` с первого раза |
+| 2026-12-08 | .NET — в тег `backup/2026-12-08-dotnet` и из `prod`; rsa закрыть; `cargo update` rustls, cookie | ≈ 30 мин | Opus 5.5 | 28 % | 10:46 → 10:58 | ≈ 12 мин | из `TCBlazor` Rust брал `newui.css`, `mini.css` и `inmemory-tours.json` — перенесены в `rust/`; `build-and-run.sh` без `--blazor`; README, GUIDE, CLAUDE.md, nuances, хроника; тесты с нуля (кэш вычищен) — 233 + 143 зелёные; trunk и Docker проверяет CI беты |
 
 ## Выводы
 

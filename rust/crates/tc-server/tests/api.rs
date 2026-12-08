@@ -20,7 +20,7 @@ fn app() -> axum::Router {
 /// The same server with one setting changed, for the tests that are about a setting.
 fn app_with(tweak: impl FnOnce(&mut tc_server::state::AppState)) -> axum::Router {
     let seed = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../TCBlazor/Server/inmemory-tours.json");
+        .join("../../fixtures/inmemory-tours.json");
     let store = tc_server::store::InMemoryStore::from_seed_file(&seed).expect("seed file");
     let state = tc_server::state::AppState {
         store: Box::new(store),

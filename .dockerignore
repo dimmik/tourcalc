@@ -2,8 +2,7 @@
 # alone is several gigabytes, and Docker uploads the context before it reads the first
 # instruction.
 #
-# Deliberately short. The .NET and React images are built from this same context and have
-# worked for years without a list of exclusions; this adds only what the Rust work created.
+# Deliberately short: the image copies only the paths it names (`tourcalc.rust.docker`).
 rust/target/
 rust/.run/
 rust/crates/*/dist/
@@ -14,12 +13,11 @@ rust/crates/*/dist/
 rust/README.md
 rust/GUIDE.md
 rust/nuances.md
-# The work log gains a line with nearly every task; the .NET image copies the whole context.
+# The work log gains a line with nearly every task.
 ai-worklog.md
 
 # Interface sketches and helper scripts, kept so they are not lost between machines.
-# Nothing builds them, and the .NET image copies the whole context: without this, touching
-# one would rebuild it.
+# Nothing builds them.
 prototypes/
 tools/
 # The Cloudflare Worker prototype: built and deployed by wrangler, never into an image.

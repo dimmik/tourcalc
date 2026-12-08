@@ -87,7 +87,7 @@ impl Config {
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(180 * 60 * 24),
             seed_file: var("InMemoryFileName")
-                .unwrap_or_else(|| "TCBlazor/Server/inmemory-tours.json".to_owned()),
+                .unwrap_or_else(|| "rust/fixtures/inmemory-tours.json".to_owned()),
             static_dir: var("StaticFilesDir"),
             listen: var("Listen").unwrap_or_else(|| "127.0.0.1:5400".to_owned()),
             max_tours_per_code: number("MaxCountOfToursPerCode", -1),
