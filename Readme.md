@@ -87,7 +87,7 @@ required except where it says so.
 | Setting | Default | |
 |---|---|---|
 | `StorageType` | `InMemory` | `InMemory`, `MongoDb` or `GitHub`. Anything else is treated as `InMemory`. |
-| `InMemoryFileName` | `inmemory-tours.json` | Seed data for `InMemory`. |
+| `InMemoryFileName` | `rust/fixtures/inmemory-tours.json` | Seed data for `InMemory`, relative to the working directory. The image sets `/app/seed/inmemory-tours.json`, the repository's test tours. |
 | `MongoDbUrl`, `MongoDbUsername`, `MongoDbPassword` | — | Required for `MongoDb`. |
 | `GitHubRepo` | — | `GitHub` only, required: `owner/name` of the repository the tours go to. `memory` — a repository inside the server, for trying it out with no repository and no token: gone when the server stops. |
 | `GitHubToken` | — | Required: a fine-grained token with *Contents: write* on that repository only. |
