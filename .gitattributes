@@ -11,7 +11,6 @@
 # Docker runs these through a shell inside the image; CR at the end of a RUN line
 # is a real bug there, so pin them regardless of platform.
 *.docker                                text eol=lf
-tourcalc.experiment.docker.from-scratch  text eol=lf
 
 # The same reason, one step closer to home: a shell script checked out with CRLF
 # does not run at all - bash reads the CR as part of the interpreter's name and

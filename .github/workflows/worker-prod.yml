@@ -8,7 +8,6 @@ on:
     paths:
       - 'rust/**'
       - 'cloudflare/worker/**'
-      - 'TCBlazor/Client/wwwroot/css/**'
       - '.github/workflows/worker-*.yml'
       - '!**.md'
 

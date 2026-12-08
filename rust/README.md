@@ -19,6 +19,23 @@
 
 ---
 
+# C#-код убран из `prod`
+
+*08.12.2026, ветка `beta/backlog-sqlite`.*
+
+C#-приложение больше не было ни эталоном, ни запасным вариантом: на дроплете и на Cloudflare
+работает Rust, а Dependabot присылал предупреждения о пакетах ASP.NET Core, которые нигде
+не работают. Всё .NET — `TCBlazor`, `TCalcCore`, `TCalcStorage`, `TCalcTests`, `ConsoleTest`,
+`Tourcalc.sln`, `rust/tools/GoldenDump`, Dockerfile-ы blazor/react/experiment и их workflow —
+лежит в теге `backup/2026-12-08-dotnet` (последний `prod` с ними, a356736).
+
+Из `TCBlazor` Rust брал три файла, они перенесены: `newui.css` и `mini.css` →
+`crates/tc-web/css/`, `inmemory-tours.json` → `fixtures/`. `build-and-run.sh` потерял режим
+`--blazor`. Золотые файлы в `fixtures/` остаются: они записаны C#-кодом и проверяют
+арифметику; пересчитать их можно только из тега.
+
+---
+
 # «Люди»: одна строка на человека, «кому платить следующим»
 
 *27.09.2026, ветки `beta/people-first` и `beta/people-list`.*

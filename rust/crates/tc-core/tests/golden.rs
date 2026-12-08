@@ -2,7 +2,8 @@
 //!
 //! The expected files are not written by hand and not transcribed from a screen: they are
 //! produced by `rust/tools/GoldenDump`, which loads the same tours and runs the real
-//! `TourCalculator` over them. Regenerate with
+//! `TourCalculator` over them. The C# code and GoldenDump left `prod` on 2026-12-08; to
+//! regenerate, check out the tag `backup/2026-12-08-dotnet` and run there
 //!
 //! ```text
 //! dotnet run --project rust/tools/GoldenDump -- TCBlazor/Server/inmemory-tours.json rust/fixtures

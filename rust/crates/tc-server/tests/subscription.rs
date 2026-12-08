@@ -11,7 +11,7 @@ const DEV_KEY: &str = "aSXx0m1XH4K1GfIYR8mi7/XrSWGCH30Eqn074DhewZo=";
 
 fn state_with(push: Box<dyn tc_server::push::Notifier>) -> tc_server::state::Shared {
     let seed = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../TCBlazor/Server/inmemory-tours.json");
+        .join("../../fixtures/inmemory-tours.json");
     let store = tc_server::store::InMemoryStore::from_seed_file(&seed).expect("seed file");
     Arc::new(tc_server::state::AppState {
         store: Box::new(store),

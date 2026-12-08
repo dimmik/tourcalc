@@ -17,7 +17,7 @@
       "cwd": "${workspaceFolder}",
       "env": {
         "MasterKey": "master",
-        "InMemoryFileName": "${workspaceFolder}/TCBlazor/Server/inmemory-tours.json",
+        "InMemoryFileName": "${workspaceFolder}/rust/fixtures/inmemory-tours.json",
         "StaticFilesDir": "${workspaceFolder}/rust/crates/tc-web/dist",
         "Listen": "127.0.0.1:5401",
         "RUST_LOG": "info,tc_server=debug"

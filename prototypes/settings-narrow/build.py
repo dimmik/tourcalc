@@ -15,7 +15,7 @@ import html
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-NEWUI = (ROOT / 'TCBlazor/Client/wwwroot/css/newui.css').read_text(encoding='utf-8')
+NEWUI = (ROOT / 'rust/crates/tc-web/css/newui.css').read_text(encoding='utf-8')
 
 # Строки настроек: название, полное описание, короткое (для варианта c), контрол.
 ROWS = [
