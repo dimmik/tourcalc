@@ -11,13 +11,21 @@
 
 | что | адрес | откуда собирается |
 |---|---|---|
-| прод (Worker) | `https://tc-cf.dimmik.org` | мерж в `prod` → «PROD · Cloudflare Worker» |
+| прод (Worker) | `https://tc.dimmik.org`, `https://tc-cf.dimmik.org` — один и тот же Worker | мерж в `prod` → «PROD · Cloudflare Worker» |
 | бета (Worker) | `https://tc-cf-beta.dimmik.org` | пуш в `beta/**` → «BETA · Cloudflare Worker» |
-| прод (дроплет) | `https://tc.dimmik.org` | мерж в `prod` → «PROD · Rust image», дроплет подтягивает образ сам за ≈ 2 мин |
-| бета (дроплет) | `https://tc-beta.dimmik.org` | пуш в `beta/**` → «BETA · Rust image» |
+| старый прод (дроплет, Mongo) | `https://tc-do.dimmik.org` | мерж в `prod` → «PROD · Rust image», дроплет подтягивает образ сам за ≈ 2 мин |
+| бета (дроплет, та же Mongo) | `https://tc-beta.dimmik.org` | пуш в `beta/**` → «BETA · Rust image» |
 
 **Cloudflare отвечает 403 на `Python-urllib` и пустой User-Agent:** в `curl` и скриптах
 всегда `-A <что-нибудь>`.
+
+**DNS:** имена на дроплете — CNAME на `do01.dimmik.org`, не друг на друга: до 29.12.2026
+`tc-beta` и `share` стояли на `tc.dimmik.org` и пропали бы вместе с ним. Имя, на котором уже
+есть запись DNS, к Worker-у не привязать (409, код 100117): сначала удалить запись.
+
+**Mongo (Atlas)** раз в день читает cron дроплета через бету —
+[`droplet/mongo-ping.sh`](droplet/mongo-ping.sh), итог — в `/var/log/mongo-ping.log`;
+о сбое владельцу приходит push (проверка раз в день — на его ноутбуке, вне репозитория).
 
 ```sh
 curl -s -A tc-check https://tc-cf.dimmik.org/api/Info/version   # commit, build (cf-<sha> на Worker-е), buildType

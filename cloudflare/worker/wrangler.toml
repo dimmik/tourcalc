@@ -1,6 +1,6 @@
 # Tourcalc as a Cloudflare Worker. See ../README.md.
 #
-# Two of them, as with the server: this one (prod, tc-cf.dimmik.org) is deployed from `prod`,
+# Two of them, as with the server: this one (prod, tc.dimmik.org and tc-cf.dimmik.org) is deployed from `prod`,
 # `--env beta` (tc-proto-beta, tc-cf-beta.dimmik.org) from `beta/**` - by CI
 # (.github/workflows/worker-*.yml). Each has its own keys, its own branch for the tours and its
 # own objects; the beta is where /seed and /crash answer.
@@ -8,10 +8,14 @@ name = "tc-proto"
 main = "build/worker/shim.mjs"
 compatibility_date = "2026-10-01"
 workers_dev = true
-# Its own address (dimmik.org's DNS is on Cloudflare since 02.12.2026): Cloudflare keeps the
-# DNS record and the certificate itself. The main address since 02.12.2026; tc.dimmik.org stays
-# on the droplet until 11.01.2027 (planned), then points here too; the droplet itself stays.
-routes = [{ pattern = "tc-cf.dimmik.org", custom_domain = true }]
+# Its own addresses (dimmik.org's DNS is on Cloudflare since 02.12.2026): Cloudflare keeps the
+# DNS records and the certificates itself. tc-cf.dimmik.org since 02.12.2026, tc.dimmik.org since
+# 29.12.2026 - before that it was the droplet, which is tc-do.dimmik.org now. Both stay listed
+# here: a deploy must not leave either out.
+routes = [
+    { pattern = "tc-cf.dimmik.org", custom_domain = true },
+    { pattern = "tc.dimmik.org", custom_domain = true },
+]
 
 [build]
 command = "cargo install -q worker-build --version 0.8.7 --locked && worker-build --release && python3 asset-headers.py ../../rust/crates/tc-web/dist"

@@ -1,4 +1,4 @@
-# The prod Worker (tc-cf.dimmik.org): a push to prod that touches what it is built from.
+# The prod Worker (tc.dimmik.org, tc-cf.dimmik.org): a push to prod that touches what it is built from.
 # Steps: worker-deploy.yml.
 name: PROD · Cloudflare Worker
 
