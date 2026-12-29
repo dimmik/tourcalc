@@ -31365,5 +31365,927 @@
   "IsFromJson": false,
   "DateCreated": "2022-07-03T07:40:20.4829583+03:00"
 }
+,
+{
+  "AccessCodeMD5": "1C0369EA42B2F746D3DF1E66BCB2DE46",
+  "Currencies": [
+    {
+      "CurrencyRate": 1956000,
+      "Id": "EUR",
+      "Name": "EUR",
+      "WithCents": true,
+      "_id": "EUR"
+    },
+    {
+      "CurrencyRate": 16650,
+      "Id": "RSD",
+      "Name": "RSD",
+      "_id": "RSD"
+    }
+  ],
+  "Currency": {
+    "CurrencyRate": 16650,
+    "Id": "RSD",
+    "Name": "RSD",
+    "_id": "RSD"
+  },
+  "DateCreated": "2026-11-26T21:12:59.929Z",
+  "DateVersioned": "2023-12-20T09:58:08.626Z",
+  "Duration": 11,
+  "GUID": "08798a28-db03-423f-b105-21c08e4f1112",
+  "Id": "ringtop",
+  "IsArchived": false,
+  "IsChanged": true,
+  "IsFinalizing": false,
+  "IsVersion": false,
+  "Menu": {
+    "Arrive": "Dinner",
+    "Daily": [
+      {
+        "Amount": 0.1,
+        "Product": "cdhkvqr"
+      },
+      {
+        "Amount": 1.0,
+        "Product": "nrksnyp",
+        "When": {
+          "With": "Dinner"
+        }
+      },
+      {
+        "Amount": 3.0,
+        "Product": "tdchrnv",
+        "When": {
+          "With": "Dinner"
+        }
+      }
+    ],
+    "DayNotes": [],
+    "Days": 11,
+    "Dishes": [
+      {
+        "Id": "gtxa2qp",
+        "Ingredients": [
+          {
+            "Amount": 300.0,
+            "Product": "xzt5dsp"
+          }
+        ],
+        "Meals": [
+          "Dinner"
+        ],
+        "Name": "Быстромяс"
+      },
+      {
+        "Id": "j3xa2qp",
+        "Ingredients": [
+          {
+            "Amount": 100.0,
+            "Product": "tpfkcup"
+          },
+          {
+            "Amount": 100.0,
+            "Product": "2ofkcup"
+          },
+          {
+            "Amount": 50.0,
+            "Product": "mlfkcup"
+          },
+          {
+            "Amount": 2.0,
+            "Product": "h5fkcup"
+          }
+        ],
+        "Meals": [
+          "Dinner"
+        ],
+        "Name": "Плов"
+      },
+      {
+        "Id": "45xa2qp",
+        "Ingredients": [],
+        "Meals": [
+          "Dinner"
+        ],
+        "Name": "Пастрмки"
+      },
+      {
+        "Id": "x6xa2qp",
+        "Ingredients": [
+          {
+            "Amount": 100.0,
+            "Product": "h6e4soq"
+          }
+        ],
+        "Meals": [
+          "Lunch",
+          "Dinner"
+        ],
+        "Name": "Морепродукты"
+      },
+      {
+        "Id": "hpxa2qp",
+        "Ingredients": [
+          {
+            "Amount": 250.0,
+            "Product": "za225oq"
+          }
+        ],
+        "Meals": [
+          "Dinner"
+        ],
+        "Name": "Лосось"
+      },
+      {
+        "Id": "uoxa2qp",
+        "Ingredients": [
+          {
+            "Amount": 3.0,
+            "Product": "lhid7qq"
+          },
+          {
+            "Amount": 20.0,
+            "Product": "ufid7qq"
+          },
+          {
+            "Amount": 20.0,
+            "Product": "eeid7qq"
+          },
+          {
+            "Amount": 2.0,
+            "Product": "ldid7qq"
+          },
+          {
+            "Amount": 5.0,
+            "Product": "k2id7qq"
+          }
+        ],
+        "Meals": [
+          "Breakfast"
+        ],
+        "Name": "Омлет"
+      },
+      {
+        "Id": "nfxa2qp",
+        "Ingredients": [
+          {
+            "Amount": 30.0,
+            "Product": "eeid7qq"
+          },
+          {
+            "Amount": 0.1,
+            "Product": "cdhkvqr"
+          },
+          {
+            "Amount": 30.0,
+            "Product": "ufid7qq"
+          }
+        ],
+        "Meals": [
+          "Breakfast",
+          "Lunch",
+          "Dinner"
+        ],
+        "Name": "Бутерброды"
+      },
+      {
+        "Id": "goxa2qp",
+        "Ingredients": [
+          {
+            "Amount": 80.0,
+            "Product": "juige5q"
+          },
+          {
+            "Amount": 150.0,
+            "Product": "35ige5q"
+          }
+        ],
+        "Meals": [
+          "Breakfast",
+          "Dinner"
+        ],
+        "Name": "Каша"
+      },
+      {
+        "Id": "bdm76vp",
+        "Ingredients": [
+          {
+            "Amount": 0.3,
+            "Product": "nrksnyp"
+          },
+          {
+            "Amount": 0.1,
+            "Product": "xgksnyp"
+          },
+          {
+            "Amount": 0.1,
+            "Product": "w4ksnyp"
+          },
+          {
+            "Amount": 0.1,
+            "Product": "2nksnyp"
+          },
+          {
+            "Amount": 1.0,
+            "Product": "4kksnyp"
+          }
+        ],
+        "Meals": [
+          "Dinner"
+        ],
+        "Name": "Глинтвейн"
+      },
+      {
+        "Id": "sysjz2p",
+        "Ingredients": [
+          {
+            "Amount": 50.0,
+            "Product": "v5q275p"
+          },
+          {
+            "Amount": 50.0,
+            "Product": "5bq275p"
+          },
+          {
+            "Amount": 2.0,
+            "Product": "qwq275p"
+          },
+          {
+            "Amount": 20.0,
+            "Product": "2ofkcup"
+          }
+        ],
+        "Meals": [
+          "Dinner"
+        ],
+        "Name": "Салат"
+      },
+      {
+        "Id": "elg3tbh",
+        "Ingredients": [],
+        "Meals": [
+          "Breakfast",
+          "Lunch",
+          "Dinner"
+        ],
+        "Name": "Ресторан"
+      }
+    ],
+    "ExpenseCategory": null,
+    "On": true,
+    "Places": [
+      {
+        "Id": "market",
+        "Name": "Рынок"
+      },
+      {
+        "Id": "supermarket",
+        "Name": "Супермаркет"
+      },
+      {
+        "Id": "delivery",
+        "Name": "Доставка"
+      },
+      {
+        "Id": "ksb6p7t",
+        "Name": "Из дома"
+      },
+      {
+        "Id": "3ay3svu",
+        "Name": "Как получится"
+      }
+    ],
+    "Plan": [
+      {
+        "Day": 1,
+        "Dish": "uoxa2qp",
+        "Meal": "Breakfast"
+      },
+      {
+        "Day": 1,
+        "Dish": "elg3tbh",
+        "Meal": "Lunch"
+      },
+      {
+        "Day": 1,
+        "Dish": "elg3tbh",
+        "Meal": "Dinner"
+      },
+      {
+        "Day": 2,
+        "Dish": "elg3tbh",
+        "Meal": "Breakfast"
+      },
+      {
+        "Day": 2,
+        "Dish": "elg3tbh",
+        "Meal": "Lunch"
+      },
+      {
+        "Day": 2,
+        "Dish": "elg3tbh",
+        "Meal": "Dinner"
+      },
+      {
+        "Day": 3,
+        "Dish": "elg3tbh",
+        "Meal": "Breakfast"
+      },
+      {
+        "Day": 3,
+        "Dish": "elg3tbh",
+        "Meal": "Lunch"
+      },
+      {
+        "Day": 3,
+        "Dish": "elg3tbh",
+        "Meal": "Dinner"
+      },
+      {
+        "Day": 4,
+        "Dish": "elg3tbh",
+        "Meal": "Breakfast"
+      },
+      {
+        "Day": 4,
+        "Dish": "elg3tbh",
+        "Meal": "Lunch"
+      },
+      {
+        "Day": 4,
+        "Dish": "elg3tbh",
+        "Meal": "Dinner"
+      },
+      {
+        "Day": 5,
+        "Dish": "elg3tbh",
+        "Meal": "Breakfast"
+      },
+      {
+        "Day": 5,
+        "Dish": "nfxa2qp",
+        "Meal": "Lunch"
+      },
+      {
+        "Day": 5,
+        "Dish": "gtxa2qp",
+        "Meal": "Dinner"
+      },
+      {
+        "Day": 6,
+        "Dish": "elg3tbh",
+        "Meal": "Breakfast"
+      },
+      {
+        "Day": 6,
+        "Dish": "elg3tbh",
+        "Meal": "Lunch"
+      },
+      {
+        "Day": 6,
+        "Dish": "elg3tbh",
+        "Meal": "Dinner"
+      },
+      {
+        "Day": 7,
+        "Dish": "elg3tbh",
+        "Meal": "Breakfast"
+      },
+      {
+        "Day": 7,
+        "Dish": "elg3tbh",
+        "Meal": "Lunch"
+      },
+      {
+        "Day": 7,
+        "Dish": "elg3tbh",
+        "Meal": "Dinner"
+      },
+      {
+        "Day": 8,
+        "Dish": "elg3tbh",
+        "Meal": "Breakfast"
+      },
+      {
+        "Day": 8,
+        "Dish": "elg3tbh",
+        "Meal": "Lunch"
+      },
+      {
+        "Day": 8,
+        "Dish": "elg3tbh",
+        "Meal": "Dinner"
+      },
+      {
+        "Day": 9,
+        "Dish": "elg3tbh",
+        "Meal": "Breakfast"
+      },
+      {
+        "Day": 9,
+        "Dish": "elg3tbh",
+        "Meal": "Lunch"
+      },
+      {
+        "Day": 9,
+        "Dish": "elg3tbh",
+        "Meal": "Dinner"
+      },
+      {
+        "Day": 10,
+        "Dish": "elg3tbh",
+        "Meal": "Breakfast"
+      },
+      {
+        "Day": 10,
+        "Dish": "elg3tbh",
+        "Meal": "Lunch"
+      },
+      {
+        "Day": 10,
+        "Dish": "elg3tbh",
+        "Meal": "Dinner"
+      },
+      {
+        "Day": 11,
+        "Dish": "elg3tbh",
+        "Meal": "Breakfast"
+      },
+      {
+        "Day": 11,
+        "Dish": "elg3tbh",
+        "Meal": "Lunch"
+      },
+      {
+        "Day": 11,
+        "Dish": "elg3tbh",
+        "Meal": "Dinner"
+      }
+    ],
+    "Products": [
+      {
+        "Category": "Мясо",
+        "Eaters": "Everyone",
+        "Id": "xzt5dsp",
+        "Name": "плескавицы, ребраца или шея",
+        "Place": "supermarket",
+        "Unit": "Gram"
+      },
+      {
+        "Category": "Бакалея",
+        "Eaters": "Everyone",
+        "Id": "tpfkcup",
+        "Name": "Рис",
+        "Place": "supermarket",
+        "Unit": "Gram"
+      },
+      {
+        "Category": "Овощи",
+        "Eaters": "Everyone",
+        "Id": "2ofkcup",
+        "Name": "Лук",
+        "Place": "supermarket",
+        "Unit": "Gram"
+      },
+      {
+        "Category": "Овощи",
+        "Eaters": "Everyone",
+        "Id": "mlfkcup",
+        "Name": "Морковь",
+        "Place": "supermarket",
+        "Unit": "Gram"
+      },
+      {
+        "Category": "Специи",
+        "Eaters": "Everyone",
+        "Id": "h5fkcup",
+        "Name": "Специи на плов",
+        "Place": "ksb6p7t",
+        "Unit": "Gram"
+      },
+      {
+        "Category": "Алкоголь",
+        "Eaters": "FullWeight",
+        "Id": "nrksnyp",
+        "Name": "Вино",
+        "OwnUnit": "бут.",
+        "Place": "supermarket",
+        "Unit": "Piece"
+      },
+      {
+        "Category": "Фрукты",
+        "Eaters": "Everyone",
+        "Id": "xgksnyp",
+        "Name": "Лимон",
+        "Place": "supermarket",
+        "Unit": "Piece"
+      },
+      {
+        "Category": "Фрукты",
+        "Eaters": "Everyone",
+        "Id": "w4ksnyp",
+        "Name": "Апельсин",
+        "Place": "supermarket",
+        "Unit": "Piece"
+      },
+      {
+        "Category": "Фрукты",
+        "Eaters": "Everyone",
+        "Id": "2nksnyp",
+        "Name": "Яблоки",
+        "Place": "supermarket",
+        "Unit": "Piece"
+      },
+      {
+        "Category": "Специи",
+        "Eaters": "Everyone",
+        "Id": "4kksnyp",
+        "Name": "Глинтвейные специи",
+        "Place": "ksb6p7t",
+        "Unit": "Gram"
+      },
+      {
+        "Eaters": "Everyone",
+        "Id": "v5q275p",
+        "Name": "Помидор",
+        "Place": "supermarket",
+        "Unit": "Gram"
+      },
+      {
+        "Eaters": "Everyone",
+        "Id": "5bq275p",
+        "Name": "Огурец",
+        "Place": "supermarket",
+        "Unit": "Gram"
+      },
+      {
+        "Eaters": "Everyone",
+        "Id": "qwq275p",
+        "Name": "Оливковое масло",
+        "Place": "supermarket",
+        "Unit": "Gram"
+      },
+      {
+        "Eaters": "Everyone",
+        "Id": "h6e4soq",
+        "Name": "Креветки, лангустины или восьминоги",
+        "Place": "supermarket",
+        "Unit": "Gram"
+      },
+      {
+        "Eaters": "Everyone",
+        "Id": "za225oq",
+        "Name": "Лосось",
+        "Place": "supermarket",
+        "Unit": "Gram"
+      },
+      {
+        "Eaters": "Everyone",
+        "Id": "lhid7qq",
+        "Name": "Яйца",
+        "Place": "supermarket",
+        "Unit": "Piece"
+      },
+      {
+        "Category": "Бакалея",
+        "Eaters": "Everyone",
+        "Id": "ufid7qq",
+        "Name": "Сыр",
+        "Place": "supermarket",
+        "Unit": "Gram"
+      },
+      {
+        "Category": "Мясо",
+        "Eaters": "Everyone",
+        "Id": "eeid7qq",
+        "Name": "Печеница или ветчина",
+        "Place": "supermarket",
+        "Unit": "Gram"
+      },
+      {
+        "Category": "Бакалея",
+        "Eaters": "Everyone",
+        "Id": "ldid7qq",
+        "Name": "Соль",
+        "Place": "ksb6p7t",
+        "Unit": "Gram"
+      },
+      {
+        "Category": "Овощи",
+        "Eaters": "Everyone",
+        "Id": "k2id7qq",
+        "Name": "Зелень",
+        "Place": "supermarket",
+        "Unit": "Gram"
+      },
+      {
+        "Eaters": "Everyone",
+        "Id": "juige5q",
+        "Name": "Крупа для каши",
+        "Place": "supermarket",
+        "Unit": "Gram"
+      },
+      {
+        "Eaters": "Everyone",
+        "Id": "35ige5q",
+        "Name": "Молоко",
+        "Place": "supermarket",
+        "Unit": "Millilitre"
+      },
+      {
+        "Eaters": "Everyone",
+        "Id": "cdhkvqr",
+        "Name": "Хлеб",
+        "OwnUnit": "батон",
+        "Place": "supermarket",
+        "Unit": "Piece"
+      },
+      {
+        "Category": "Алкоголь",
+        "Eaters": "FullWeight",
+        "Id": "tdchrnv",
+        "Name": "Пиво",
+        "OwnUnit": "Банк",
+        "Place": "supermarket",
+        "Unit": "Piece"
+      }
+    ],
+    "Purchases": [
+      {
+        "Bought": false,
+        "BoughtDays": [],
+        "Parts": [],
+        "Place": null,
+        "Product": "tdchrnv",
+        "Spending": null,
+        "Who": "u6vdbgq"
+      }
+    ],
+    "Start": "2026-12-30"
+  },
+  "Metadata": null,
+  "Name": "Кольцо статистики: последний сектор (Новый год в горах)",
+  "Order": 0,
+  "Persons": [
+    {
+      "DateCreated": "2023-12-20T09:58:13.823Z",
+      "FamilyId": "",
+      "GUID": "u6vdbgq",
+      "GroupId": "ad2dfc4c9ef14d2aa9aee28c67a4c790",
+      "IsChanged": true,
+      "Metadata": "",
+      "Name": "Анна",
+      "Order": 0,
+      "ReceivedInCents": 7120,
+      "ReceivedSendingInfo": [],
+      "SpentInCents": 25254,
+      "SpentSendingInfo": [],
+      "Weight": 100
+    },
+    {
+      "DateCreated": "2023-12-20T09:58:22.853Z",
+      "FamilyId": "",
+      "GUID": "iq5tngq",
+      "GroupId": "49a58005a03d43a7945e33e985259f16",
+      "IsChanged": true,
+      "Metadata": "",
+      "Name": "Борис",
+      "Order": 0,
+      "ReceivedInCents": 7422,
+      "ReceivedSendingInfo": [],
+      "SpentInCents": 0,
+      "SpentSendingInfo": [],
+      "Weight": 100
+    },
+    {
+      "DateCreated": "2023-12-20T09:58:37.317Z",
+      "FamilyId": "",
+      "GUID": "mzmflgq",
+      "GroupId": "035ed7e61ab44bcea8e577ac0a83a784",
+      "IsChanged": true,
+      "Metadata": "",
+      "Name": "Вера",
+      "Order": 0,
+      "ReceivedInCents": 9639,
+      "ReceivedSendingInfo": [],
+      "SpentInCents": 17435,
+      "SpentSendingInfo": [],
+      "Weight": 100
+    },
+    {
+      "DateCreated": "2023-12-20T09:58:46.426Z",
+      "FamilyId": "",
+      "GUID": "cr2vzgq",
+      "GroupId": "d93ae52ce00c4f54b7635cd0de73ba80",
+      "IsChanged": true,
+      "Metadata": "",
+      "Name": "Глеб",
+      "Order": 0,
+      "ParentId": "u6vdbgq",
+      "ReceivedInCents": 0,
+      "ReceivedSendingInfo": [],
+      "SpentInCents": 0,
+      "SpentSendingInfo": [],
+      "Weight": 100
+    },
+    {
+      "DateCreated": "2023-12-20T09:58:50.765Z",
+      "FamilyId": "",
+      "GUID": "l5lwngq",
+      "GroupId": "53befb84914744209d7cc8020d2c1ac5",
+      "IsChanged": true,
+      "Metadata": "",
+      "Name": "Дарья",
+      "Order": 0,
+      "ReceivedInCents": 0,
+      "ReceivedSendingInfo": [],
+      "SpentInCents": 0,
+      "SpentSendingInfo": [],
+      "Weight": 100
+    },
+    {
+      "DateCreated": "2023-12-20T09:58:56.815Z",
+      "FamilyId": "",
+      "GUID": "5yxhhgq",
+      "GroupId": "c5046bc25bae47a8b4aafd8a41c5f4d4",
+      "IsChanged": true,
+      "Metadata": "",
+      "Name": "Егор",
+      "Order": 0,
+      "ParentId": "u6vdbgq",
+      "ReceivedInCents": 0,
+      "ReceivedSendingInfo": [],
+      "SpentInCents": 0,
+      "SpentSendingInfo": [],
+      "Weight": 35
+    },
+    {
+      "DateCreated": "2023-12-20T09:59:05.407Z",
+      "GUID": "66qhpgq",
+      "GroupId": "ad860392aada4786a416564373e3ef24",
+      "IsChanged": true,
+      "Metadata": "",
+      "Name": "Жанна",
+      "Order": 0,
+      "ParentId": "u6vdbgq",
+      "ReceivedInCents": 44630,
+      "ReceivedSendingInfo": [],
+      "SpentInCents": 0,
+      "SpentSendingInfo": [],
+      "Weight": 35
+    },
+    {
+      "DateCreated": "2023-12-20T09:59:07.946Z",
+      "FamilyId": "",
+      "GUID": "wpqxzgq",
+      "GroupId": "acb9e73c81764b2dbbd4d485822cc32b",
+      "IsChanged": true,
+      "Metadata": "",
+      "Name": "Зоя",
+      "Order": 0,
+      "ParentId": "mzmflgq",
+      "ReceivedInCents": 0,
+      "ReceivedSendingInfo": [],
+      "SpentInCents": 0,
+      "SpentSendingInfo": [],
+      "Weight": 35
+    },
+    {
+      "DateCreated": "2023-12-20T09:59:12.592Z",
+      "FamilyId": "",
+      "GUID": "4d2ihgq",
+      "GroupId": "a97d5d8b249844bda166294b5b99e516",
+      "IsChanged": true,
+      "Metadata": "",
+      "Name": "Илья",
+      "Order": 0,
+      "ParentId": "iq5tngq",
+      "ReceivedInCents": 0,
+      "ReceivedSendingInfo": [],
+      "SpentInCents": 0,
+      "SpentSendingInfo": [],
+      "Weight": 35
+    }
+  ],
+  "Spendings": [
+    {
+      "AmountInCents": 175206,
+      "Currency": {
+        "CurrencyRate": 16650,
+        "Id": "RSD",
+        "Name": "RSD",
+        "_id": "RSD"
+      },
+      "Description": "Трата 1",
+      "FromGuid": "mzmflgq",
+      "GUID": "d5tilm3",
+      "IncludeDryRunInCalc": false,
+      "IsDryRun": false,
+      "IsPartialWeighted": true,
+      "Planned": false,
+      "SpendingDate": "2026-11-26T22:14:59Z",
+      "ToAll": true,
+      "ToGuid": [],
+      "Type": "Гнездо"
+    },
+    {
+      "AmountInCents": 10000,
+      "Currency": {
+        "CurrencyRate": 16650,
+        "Id": "RSD",
+        "Name": "RSD",
+        "_id": "RSD"
+      },
+      "Description": "Трата 2",
+      "FromGuid": "iq5tngq",
+      "GUID": "4lffyd3",
+      "IncludeDryRunInCalc": false,
+      "IsDryRun": false,
+      "IsPartialWeighted": true,
+      "Planned": false,
+      "SpendingDate": "2026-11-28T20:46:29Z",
+      "ToAll": false,
+      "ToGuid": [
+        "l5lwngq"
+      ],
+      "Type": "Личные долги"
+    },
+    {
+      "AmountInCents": 7140,
+      "Currency": {
+        "CurrencyRate": 16650,
+        "Id": "RSD",
+        "Name": "RSD",
+        "_id": "RSD"
+      },
+      "Description": "Трата 3",
+      "FromGuid": "iq5tngq",
+      "GUID": "33eskbc",
+      "IncludeDryRunInCalc": false,
+      "IsDryRun": false,
+      "IsPartialWeighted": true,
+      "Planned": false,
+      "SpendingDate": "2026-12-19T12:47:15",
+      "ToAll": true,
+      "ToGuid": [],
+      "Type": "Пьянка"
+    },
+    {
+      "AmountInCents": 1620,
+      "Currency": {
+        "CurrencyRate": 16650,
+        "Id": "RSD",
+        "Name": "RSD",
+        "_id": "RSD"
+      },
+      "Description": "Трата 4",
+      "FromGuid": "iq5tngq",
+      "GUID": "fms2fc5",
+      "IncludeDryRunInCalc": false,
+      "IsDryRun": false,
+      "IsPartialWeighted": true,
+      "Planned": false,
+      "SpendingDate": "2026-12-27T15:04:23",
+      "ToAll": false,
+      "ToGuid": [
+        "mzmflgq",
+        "u6vdbgq",
+        "cr2vzgq",
+        "l5lwngq",
+        "iq5tngq"
+      ],
+      "Type": "Пьянка"
+    },
+    {
+      "AmountInCents": 2500,
+      "Currency": {
+        "CurrencyRate": 16650,
+        "Id": "RSD",
+        "Name": "RSD",
+        "_id": "RSD"
+      },
+      "Description": "Трата 5",
+      "FromGuid": "u6vdbgq",
+      "GUID": "vcl7pc5",
+      "IncludeDryRunInCalc": false,
+      "IsDryRun": false,
+      "IsPartialWeighted": true,
+      "Planned": false,
+      "SpendingDate": "2026-12-28T19:02:16",
+      "ToAll": false,
+      "ToGuid": [
+        "mzmflgq",
+        "u6vdbgq",
+        "cr2vzgq",
+        "l5lwngq",
+        "iq5tngq"
+      ],
+      "Type": "Пьянка"
+    }
+  ],
+  "StateGUID": "7881294a-8103-4601-a8e2-ea850c33963c",
+  "TourCurrencyId": "RSD",
+  "VersionComment": ""
+}
 
 ]

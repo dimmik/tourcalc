@@ -245,12 +245,26 @@ pub fn slices(rows: &[Row], magic: f64) -> Vec<Slice> {
 /// outer one. Which is what happened: every subcategory was drawn a little short and a
 /// little early, and by the end of the parent's arc the drift was twelve degrees, riding
 /// over the category next door.
+///
+/// The wedge that closes the circle stops a hair short of it, [`CLOSE_SHORT`]: a dash that
+/// reaches the point where the circle's path ends and begins is, to some renderers, a line
+/// going on round the corner, and they draw the join - a wedge of the last colour stuck into
+/// the first one's inner edge, seen on a desktop browser and not on a phone (29.12.2026).
 pub fn arc(hundredths: i64, before: i64, radius: f64) -> (f64, f64) {
     let circumference = 2.0 * std::f64::consts::PI * radius;
-    let length = hundredths as f64 / 36000.0 * circumference;
+    let mut length = hundredths as f64 / 36000.0 * circumference;
     let offset = before as f64 / 36000.0 * circumference;
+    if before + hundredths >= 36000 {
+        length = (length - CLOSE_SHORT).max(0.0);
+    }
     (length, offset)
 }
+
+/// How far short of the closing point the last wedge stops, in the ring's own units: about
+/// a thirtieth of a degree, a fortieth of a pixel on a phone-sized ring. Ten times the
+/// rounding of the three decimals the dashes are written with, so the written end is short
+/// too.
+const CLOSE_SHORT: f64 = 0.02;
 
 /// The ring, the list, and the way in and out.
 #[component]
@@ -864,8 +878,23 @@ mod tests {
         let (second_len, second_off) = arc(27000, 9000, 40.0);
         assert!((first_len - quarter).abs() < 0.001);
         assert_eq!(first_off, 0.0);
-        assert!((second_len - quarter * 3.0).abs() < 0.001);
+        assert!((second_len - quarter * 3.0).abs() < 0.05);
         assert!((second_off - quarter).abs() < 0.001);
+    }
+
+    #[test]
+    fn the_last_wedge_stops_short_of_the_closing_point() {
+        // Reaching it drew a join there on a desktop browser: the last colour stuck into the
+        // first one's inner edge. Short by a hair - but short also once written down.
+        let circumference = 2.0 * std::f64::consts::PI * R;
+        let (len, off) = arc(1832, 36000 - 1832, R);
+        let written: f64 = format!("{:.3}", off).parse::<f64>().unwrap()
+            + format!("{:.3}", len).parse::<f64>().unwrap();
+        assert!(written < circumference - 0.01, "{written} vs {circumference}");
+        assert!(circumference - (off + len) < 0.05, "and not visibly short");
+        // A wedge in the middle is not touched.
+        let (mid, _) = arc(9000, 0, R);
+        assert!((mid - circumference / 4.0).abs() < 1e-9);
     }
 
     #[test]
@@ -876,8 +905,8 @@ mod tests {
         // top of the category next door.
         let (whole_inner, _) = arc(36000, 0, R);
         let (whole_outer, _) = arc(36000, 0, CHOSEN_R);
-        assert!((whole_inner - 2.0 * std::f64::consts::PI * R).abs() < 0.001);
-        assert!((whole_outer - 2.0 * std::f64::consts::PI * CHOSEN_R).abs() < 0.001);
+        assert!((whole_inner - 2.0 * std::f64::consts::PI * R).abs() < 0.05);
+        assert!((whole_outer - 2.0 * std::f64::consts::PI * CHOSEN_R).abs() < 0.05);
         assert!(
             whole_outer > whole_inner,
             "the outer circle is longer, which is the whole point"

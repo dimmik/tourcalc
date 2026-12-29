@@ -108,6 +108,8 @@ def main():
     ap.add_argument("--wait", type=float, default=3.0, help="seconds to let a page settle")
     ap.add_argument("--width", type=int, default=420)
     ap.add_argument("--height", type=int, default=900)
+    ap.add_argument("--scale", type=float, default=2,
+                    help="device pixel ratio; 1 is an ordinary desktop screen")
     ap.add_argument("--full", action="store_true", help="the whole page, not the window")
     ap.add_argument("--dark", action="store_true", help="prefers-color-scheme: dark")
     a = ap.parse_args()
@@ -117,7 +119,7 @@ def main():
     try:
         tab.call("Page.enable")
         tab.call("Emulation.setDeviceMetricsOverride", width=a.width, height=a.height,
-                 deviceScaleFactor=2, mobile=a.width < 600)
+                 deviceScaleFactor=a.scale, mobile=a.width < 600)
         if a.dark:
             tab.call("Emulation.setEmulatedMedia",
                      features=[{"name": "prefers-color-scheme", "value": "dark"}])

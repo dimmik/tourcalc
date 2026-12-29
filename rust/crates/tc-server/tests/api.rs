@@ -159,11 +159,11 @@ async fn the_list_holds_every_tour_of_that_code_and_no_spendings() {
     let list: serde_json::Value = serde_json::from_str(&body).unwrap();
     let tours = list["Tours"].as_array().unwrap();
 
-    // Seven of the eight seed entries are filed under this code; the eighth is the same
-    // tour id again under a different one. Checked against the C# server, which answers
-    // with the same seven.
-    assert_eq!(tours.len(), 7, "tours in the list");
-    assert_eq!(list["TotalCount"], 7);
+    // Eight of the nine seed entries are filed under this code; one is the same tour id
+    // again under a different one. Checked against the C# server, which answered with the
+    // first seven; the eighth, `ringtop`, was added on 29.12.2026 (the Stats ring).
+    assert_eq!(tours.len(), 8, "tours in the list");
+    assert_eq!(list["TotalCount"], 8);
 
     for t in tours {
         assert!(
