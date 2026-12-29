@@ -6,9 +6,10 @@
 A share link is the app's "/goto/<code md5>/<tour id>". The output is a JSON array of tours -
 each tour followed by its versions - in the shape of the InMemory seed file, which is what
 `tc-server import` reads. The tours are people's data: write the file outside the repository.
-Only reads; standard library only.
+Written with mode 600; prints only ids and counts. Only reads; standard library only.
 """
 import json
+import os
 import sys
 import urllib.parse
 import urllib.request
@@ -48,7 +49,8 @@ def fetch(link):
         start += len(items)
         if not items or start >= (field(page, "TotalCount") or 0):
             break
-    print(f"{field(tour, 'Name')!r}: the tour and {len(out) - 1} version(s)", file=sys.stderr)
+    # the id, not the name: the name is the people's own text
+    print(f"{field(tour, 'Id')}: the tour and {len(out) - 1} version(s)", file=sys.stderr)
     return out
 
 
@@ -58,7 +60,10 @@ def main():
     tours = []
     for link in sys.argv[2:]:
         tours.extend(fetch(link))
-    with open(sys.argv[1], "w", encoding="utf-8") as f:
+    # people's data: readable by this user only, an existing file too
+    fd = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(tours, f, ensure_ascii=False)
 
 
