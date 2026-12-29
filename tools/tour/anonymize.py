@@ -5,11 +5,14 @@
     tools/tour/anonymize.py real.json out.json --id ringtop --name "What this tour is for"
 
 The input is a tour object or what fetch-tours.py writes (a list: the tour, then its versions -
-the tour is taken, versions are left out).
+the tour is taken, versions are left out). Only the API's PascalCase shape (`Persons`, `Name`):
+a camelCase tour (some seed files) stops with an error - its names would not be found, and the
+check after would pass them through.
 
 Keeps what a bug usually depends on: amounts, currencies, who pays for whom, categories
 (`Type`), the menu. Replaces:
 * people's names (Анна, Борис, ... in order) - in `Persons`, their `Metadata` and the menu;
+  two people with the same name get the same made-up one, as in the real tour;
 * spending descriptions -> «Трата 1», «Трата 2», ...;
 * the tour's name (`--name`), `Id` (`--id`), `GUID`, `StateGUID`; `VersionComment` is cleared.
 
@@ -34,8 +37,9 @@ def scrub(t, names, new_id, new_name):
     for p in t.get("Persons") or []:
         p["Name"] = names[p["Name"]]
         md = p.get("Metadata") or ""
-        for real, fake in names.items():
-            md = md.replace(real, fake)
+        # whole words, longest first: «Ян» must not change the inside of «Янина»
+        for real in sorted(names, key=len, reverse=True):
+            md = re.sub(rf"(?<!\w){re.escape(real)}(?!\w)", names[real], md)
         p["Metadata"] = md
     for i, s in enumerate(t.get("Spendings") or [], 1):
         s["Description"] = f"Трата {i}"
@@ -61,7 +65,9 @@ def main():
     t = json.load(open(a.src, encoding="utf-8"))
     if isinstance(t, list):
         t = next(x for x in t if not x.get("IsVersion"))
-    real = [p["Name"] for p in t.get("Persons") or []]
+    if not isinstance(t, dict) or "Id" not in t or "Persons" not in t:
+        sys.exit("not a tour in the API's shape (PascalCase `Id`, `Persons`): nothing written")
+    real = list(dict.fromkeys(p["Name"] for p in t["Persons"]))
     if len(real) > len(FAKE):
         sys.exit(f"{len(real)} people, only {len(FAKE)} made-up names: add more to FAKE")
     old_id = t.get("Id")

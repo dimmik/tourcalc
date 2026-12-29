@@ -20,7 +20,7 @@
 всегда `-A <что-нибудь>`.
 
 ```sh
-curl -s -A tc-check https://tc-cf.dimmik.org/api/Info/version   # commit, buildType, BUILD_ID (cf-<sha> на Worker-е)
+curl -s -A tc-check https://tc-cf.dimmik.org/api/Info/version   # commit, build (cf-<sha> на Worker-е), buildType
 curl -s -A tc-check https://tc-cf.dimmik.org/api/Info/storage   # Worker: что ждёт коммита в GitHub, sqlBytes, …
 ```
 

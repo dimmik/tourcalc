@@ -60,8 +60,10 @@ def main():
     tours = []
     for link in sys.argv[2:]:
         tours.extend(fetch(link))
-    os.umask(0o077)  # people's data: readable by this user only
-    with open(sys.argv[1], "w", encoding="utf-8") as f:
+    # people's data: readable by this user only, an existing file too
+    fd = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(tours, f, ensure_ascii=False)
 
 
