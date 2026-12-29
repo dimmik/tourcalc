@@ -24,7 +24,8 @@
 есть запись DNS, к Worker-у не привязать (409, код 100117): сначала удалить запись.
 
 **Mongo (Atlas)** раз в день читает cron дроплета через бету —
-[`droplet/mongo-ping.sh`](droplet/mongo-ping.sh), итог — в `/var/log/mongo-ping.log`.
+[`droplet/mongo-ping.sh`](droplet/mongo-ping.sh), итог — в `/var/log/mongo-ping.log`;
+о сбое владельцу приходит push (проверка раз в день — на его ноутбуке, вне репозитория).
 
 ```sh
 curl -s -A tc-check https://tc-cf.dimmik.org/api/Info/version   # commit, build (cf-<sha> на Worker-е), buildType
