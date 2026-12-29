@@ -90,7 +90,7 @@
         /*
             The base the app's stylesheet is written against and never states, because in the
             other client Bootstrap states it: `newui.css` is loaded there after
-            bootstrap.min.css, which resets both of these. Here nothing did.
+            bootstrap.min.css, which resets these. Here nothing did.
 
             Both were real bugs on a phone, and neither was visible on a desktop:
 
@@ -108,6 +108,14 @@
 
         body {
             margin: 0;
+            /* The third thing Bootstrap stated: the font. Without it a desktop browser and
+               Safari fell back to their serif default (Times) for every line of text, while
+               buttons and fields - which take the system font on their own - stayed sans.
+               On Android the default is sans already, so it never showed on a phone.
+               Bootstrap's own system stack, the same one the loading screen uses. */
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+                "Noto Sans", "Liberation Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
+                "Noto Color Emoji";
         }
 
         /*
