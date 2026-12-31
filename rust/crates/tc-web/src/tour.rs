@@ -1207,17 +1207,15 @@ fn TourView(
             // The same row, in the same order, as the app's: how fresh this is, then the
             // three things you can do with the tour as a whole, then the bell.
             <div class="tcn-hero-sub">
+                // No dots between these: when the row wraps they are left hanging at a line's end.
                 <Freshness refresh=refresh />
-                <span>"·"</span>
                 <button type="button" class="tcn-hero-chip"
                         title=t().tour.currencies_hint
                         on:click=move |_| dialog.set(Some(Dialog::Currencies))>
                     <crate::icon::Icon name="settings" />
                     {t().tour.currencies}
                 </button>
-                <span>"·"</span>
                 <ShareLink tour=tour_for_share.clone() tab=tab view=menu.view />
-                <span>"·"</span>
                 <span class="tcn-legacy-btn">
                     <button type="button" class="tcn-hero-link"
                             on:click=move |_| dialog.set(Some(Dialog::Versions))>

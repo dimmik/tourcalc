@@ -475,7 +475,9 @@ body.tcn-on {
 }
 
 .tcn-tab {
-    flex: 1 1 0;
+    /* by the length of the word: equal fifths cut "Balance" and "Expenses" on a narrow phone
+       while "Food" had room to spare */
+    flex: 1 1 auto;
     border: 0;
     background: transparent;
     border-radius: 999px;
@@ -3719,4 +3721,61 @@ body[data-tcn-accent="graphite"] {   /* Graphite */
     width: auto;
     min-width: 6em;
     max-width: 12em;
+}
+
+/* A phone with the display or the text enlarged leaves the page some 285px instead of 360-400.
+   The tour card then took the whole screen and the floating button lay on the tabs. */
+@media (max-width: 340px) {
+    .tcn-hero {
+        padding: 12px;
+    }
+
+    .tcn-hero-top {
+        gap: 6px;
+    }
+
+    .tcn-hero-name {
+        font-size: 16px;
+    }
+
+    .tcn-hero-sub {
+        gap: 4px 8px;
+    }
+
+    .tcn-hero-metrics {
+        gap: 6px;
+        margin-top: 10px;
+    }
+
+    .tcn-metric {
+        padding: 5px 8px;
+    }
+
+    .tcn-metric-label {
+        font-size: 9.5px;
+        letter-spacing: .3px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .tcn-metric-value {
+        font-size: 15px;
+        margin-top: 0;
+    }
+
+    .tcn-tabs {
+        gap: 0;
+        padding: 3px;
+    }
+
+    .tcn-tab {
+        font-size: 12px;
+        padding: 8px 3px;
+    }
+
+    .tcn-fab {
+        padding: 10px 14px;
+        font-size: 14px;
+    }
 }
