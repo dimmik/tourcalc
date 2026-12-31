@@ -475,7 +475,9 @@ body.tcn-on {
 }
 
 .tcn-tab {
-    flex: 1 1 0;
+    /* by the length of the word: equal fifths cut "Balance" and "Expenses" on a narrow phone
+       while "Food" had room to spare */
+    flex: 1 1 auto;
     border: 0;
     background: transparent;
     border-radius: 999px;
@@ -642,6 +644,8 @@ body.tcn-on {
 
 .tcn-person-actions {
     display: flex;
+    /* four buttons are wider than a narrow phone: Delete stood past the edge of the screen */
+    flex-wrap: wrap;
     gap: 6px;
     margin-top: 10px;
 }
@@ -3719,4 +3723,129 @@ body[data-tcn-accent="graphite"] {   /* Graphite */
     width: auto;
     min-width: 6em;
     max-width: 12em;
+}
+
+@media (max-width: 520px) {
+    /* a name too long for the line keeps its letters: the amount goes under it instead */
+    .tcn-bal-row {
+        flex-wrap: wrap;
+        row-gap: 0;
+    }
+
+    .tcn-bal-amount {
+        margin-left: auto;
+    }
+
+    /* An expense with two chips - a category and "for 7 of 9" - left its description no room:
+       a few letters on a phone, none on a narrow one. The chips take a line of their own,
+       under the description: the padding is the avatar and its gap, the avatar hangs in it. */
+    .tcw-unfold:has(.tcw-sp-title ~ .tcn-chip ~ .tcn-chip) {
+        flex-wrap: wrap;
+        row-gap: 4px;
+        padding-left: 32px;
+    }
+
+        .tcw-unfold:has(.tcw-sp-title ~ .tcn-chip ~ .tcn-chip) > .tcn-avatar {
+            margin-left: -32px;
+        }
+
+        .tcw-unfold:has(.tcw-sp-title ~ .tcn-chip ~ .tcn-chip) > .tcw-sp-title {
+            flex: 1 1 calc(100% - 8px);
+        }
+}
+
+/* A phone with the display or the text enlarged leaves the page some 285px instead of 360-400.
+   The tour card then took the whole screen and the floating button lay on the tabs. */
+@media (max-width: 340px) {
+    .tcn-hero {
+        padding: 12px;
+    }
+
+    .tcn-hero-top {
+        gap: 6px;
+    }
+
+    .tcn-hero-name {
+        font-size: 16px;
+    }
+
+    .tcn-hero-sub {
+        gap: 4px 8px;
+    }
+
+    /* even halves: a long label wraps rather than taking width from the tile beside it */
+    .tcn-hero-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        margin-top: 10px;
+    }
+
+    .tcn-metric {
+        padding: 5px 8px;
+    }
+
+    .tcn-metric-label {
+        font-size: 9.5px;
+        letter-spacing: .3px;
+    }
+
+    .tcn-metric-value {
+        font-size: 15px;
+        margin-top: 0;
+    }
+
+    .tcn-tabs {
+        gap: 0;
+        padding: 3px;
+    }
+
+    .tcn-tab {
+        font-size: 12px;
+        padding: 8px 3px;
+    }
+
+    .tcn-fab {
+        padding: 10px 14px;
+        font-size: 14px;
+    }
+
+    /* one chip is enough to crowd the description out here */
+    .tcw-unfold:has(.tcw-sp-title ~ .tcn-chip) {
+        flex-wrap: wrap;
+        gap: 4px;
+        padding-left: 32px;
+    }
+
+        .tcw-unfold:has(.tcw-sp-title ~ .tcn-chip) > .tcn-avatar {
+            margin: 0 4px 0 -32px;
+        }
+
+        .tcw-unfold:has(.tcw-sp-title ~ .tcn-chip) > .tcw-sp-title {
+            flex: 1 1 calc(100% - 8px);
+        }
+
+    .tcw-unfold > .tcn-chip {
+        padding: 2px 6px;
+    }
+
+    /* a person: the balance goes under the name, which was broken in the middle of a word */
+    .tcn-people-list .tcn-person-open {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        row-gap: 4px;
+    }
+
+        .tcn-people-list .tcn-person-open > .tcw-row-chip {
+            grid-area: 2 / 2;
+            justify-self: start;
+        }
+
+        .tcn-people-list .tcn-person-open > .tcn-person-caret {
+            grid-area: 1 / 3;
+        }
+
+    .tcn-person-stats .tcn-statbtn {
+        padding: 6px 2px;
+        font-size: 11.5px;
+    }
 }
