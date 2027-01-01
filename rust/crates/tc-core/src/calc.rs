@@ -645,14 +645,14 @@ fn pick_together<'a>(
         .persons
         .iter()
         .filter(|p| p.together_first())
-        .filter_map(Person::together)
+        .filter_map(Person::together_key)
         .collect();
     if ticked.is_empty() {
         return None;
     }
     let of = |b: &PersonBalance| {
         tour.person(&b.person)
-            .and_then(Person::together)
+            .and_then(Person::together_key)
             .filter(|text| ticked.contains(text))
     };
     balances.creditors().find_map(|creditor| {
@@ -971,6 +971,7 @@ mod which_side_of_the_settlement {
 #[cfg(test)]
 mod together_first {
     use super::*;
+    use crate::extras;
 
     /// A couple with separate budgets, and two others. As on a real trip: Pavel owes a little
     /// more than Sasha, so by size alone it is Pavel who is sent to Valya, and Sasha to Dima.
@@ -1056,6 +1057,17 @@ mod together_first {
         assert_eq!(payments(&tour(&["sasha"], &both_owe)), payments(&tour(&[], &both_owe)));
         let both_owed = [("sasha", 210_000), ("valya", 190_000)];
         assert_eq!(payments(&tour(&["sasha"], &both_owed)), payments(&tour(&[], &both_owed)));
+    }
+
+    /// The lists put "Ивановы" and "ивановы" side by side, so they settle as one too.
+    #[test]
+    fn the_same_text_in_another_case_is_the_same() {
+        let mut t = tour(&["sasha"], &TRIP);
+        for (id, text) in [("sasha", "Семёновы"), ("valya", "семеновы ")] {
+            let p = t.persons.iter_mut().find(|p| p.id.as_str() == id).unwrap();
+            extras::set(&mut p.extras, extras::TOGETHER, text.into());
+        }
+        assert_eq!(payments(&t)[0], pay("sasha", "valya", 64_000));
     }
 
     /// Ticked with no text, which an edit made elsewhere could leave: nobody is "together"

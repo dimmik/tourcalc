@@ -578,21 +578,22 @@ pub fn family_of(p: &Person) -> String {
 /// itself was not touched: as the others have it, so that somebody joining them is asked
 /// nothing; and with nobody else there, as `who` had it, so that a text can be retyped.
 pub fn together_first(tour: &Tour, who: Option<&PersonId>, text: &str) -> bool {
-    let text = text.trim();
+    let text = tc_core::together_key(text);
     if text.is_empty() {
         return false;
     }
+    let same = |p: &Person| p.together_key().as_ref() == Some(&text);
     let me = who.and_then(|id| tour.person(id));
     let mut others = tour
         .persons
         .iter()
-        .filter(|p| Some(&p.id) != who && p.together().as_deref() == Some(text))
+        .filter(|p| Some(&p.id) != who && same(p))
         .peekable();
     let mine = me.is_some_and(Person::together_first);
     if others.peek().is_none() {
         return mine;
     }
-    others.any(Person::together_first) || (mine && me.and_then(Person::together).as_deref() == Some(text))
+    others.any(Person::together_first) || (mine && me.is_some_and(same))
 }
 
 /// Where somebody who pays for themselves stands in a list: "together" first, then the name,
@@ -604,7 +605,7 @@ pub fn together_first(tour: &Tour, who: Option<&PersonId>, text: &str) -> bool {
 /// and Ёжик went to the end of the list here and nowhere near it there. Nothing short of a
 /// collation library matches .NET everywhere; this is the case the tours actually meet.
 pub fn order_key(p: &Person) -> String {
-    format!("{}{}", family_of(p), p.name).to_lowercase().replace('ё', "е")
+    tc_core::together_key(&format!("{}{}", family_of(p), p.name))
 }
 
 impl PersonDraft {
@@ -690,8 +691,9 @@ pub fn put_person(tour: &Tour, draft: &PersonDraft) -> Tour {
         }
         // One answer for all of them: kept on each, so that it outlives any one leaving.
         let key = tc_core::extras::TOGETHER_FIRST;
+        let same = tc_core::together_key(text);
         for p in &mut next.persons {
-            if p.id != who && (text.is_empty() || p.together().as_deref() != Some(text)) {
+            if p.id != who && (text.is_empty() || p.together_key().as_ref() != Some(&same)) {
                 continue;
             }
             if first && !text.is_empty() {
@@ -2087,6 +2089,17 @@ mod together_tests {
         let t = put_person(&t, &d);
         assert!(!first(&t, "zoe") && !first(&t, "boris"));
         assert!(!t.to_json().unwrap().contains("TogetherFirst"), "gone, not written false");
+    }
+
+    /// A text typed in another case is the same text, as it is for the order of the lists.
+    #[test]
+    fn the_tick_does_not_mind_the_case() {
+        let mut d = draft_of(&tour(), "anna");
+        d.family = Some("smiths".into());
+        d.together_first = Some(true);
+        let t = put_person(&tour(), &d);
+        assert!(first(&t, "anna") && first(&t, "zoe") && first(&t, "boris"));
+        assert!(together_first(&t, None, " SMITHS"));
     }
 
     /// Nobody touched the tick: a new weight leaves it, whoever joins takes it over, and

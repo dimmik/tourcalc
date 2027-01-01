@@ -91,6 +91,11 @@ impl Person {
         (!text.is_empty()).then(|| text.to_owned())
     }
 
+    /// [`Person::together`] as it is compared: see [`together_key`].
+    pub fn together_key(&self) -> Option<String> {
+        self.together().map(|text| together_key(&text))
+    }
+
     /// Whether this one says that their "Together" settles among themselves first.
     pub fn together_first(&self) -> bool {
         extras::bool_of(&self.extras, extras::TOGETHER_FIRST)
@@ -865,6 +870,12 @@ impl From<&Tour> for wire::Tour {
             rest,
         }
     }
+}
+
+/// A text as the lists compare it: "Ивановы" and "ивановы" are one, and so are "Ё" and "Е".
+/// Two people listed side by side for their "Together" have to settle together too.
+pub fn together_key(text: &str) -> String {
+    text.trim().to_lowercase().replace('ё', "е")
 }
 
 /// The fields that ride through [`Extras`] rather than being modelled here.
