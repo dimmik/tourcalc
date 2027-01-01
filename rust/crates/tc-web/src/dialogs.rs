@@ -738,10 +738,23 @@ pub fn PersonDialog(
             .map(|p| p.as_str().to_owned())
             .unwrap_or_default(),
     );
-    // "Together", out of the way under "More": rarely set, and only ever a sort key. Open from
-    // the start when it has a value, so that a value is never hidden.
+    // "Together", out of the way under "More", being rarely set: the order of the lists and,
+    // where ticked, who settles with whom first. Open from the start when it has a value, so
+    // that a value is never hidden.
     let family = RwSignal::new(draft.family.clone().unwrap_or_default());
     let more = RwSignal::new(!family.get_untracked().trim().is_empty());
+    // Whether those together settle among themselves first. Until it is touched it shows what
+    // the text typed so far makes it - the tick of the people who already have that text.
+    let first_touched = RwSignal::new(draft.together_first);
+    let first = {
+        let tour = tour.clone();
+        let who = myself.clone();
+        Memo::new(move |_| {
+            first_touched
+                .get()
+                .unwrap_or_else(|| edit::together_first(&tour, who.as_ref(), &family.get()))
+        })
+    };
     // A new person starts "by weight" and stays so unless somebody taps another answer:
     // nothing is written for them until then, as for "together".
     let vices = RwSignal::new(draft.vices.unwrap_or(edit::Vices::ByWeight));
@@ -774,6 +787,7 @@ pub fn PersonDialog(
         if d.family.is_some() || !f.trim().is_empty() {
             d.family = Some(f);
         }
+        d.together_first = first_touched.get_untracked();
         let v = vices.get_untracked();
         if d.vices.is_some() || v != edit::Vices::ByWeight {
             d.vices = Some(v);
@@ -798,6 +812,7 @@ pub fn PersonDialog(
         weight.set(fresh.weight.to_string());
         parent.set(String::new());
         family.set(String::new());
+        first_touched.set(None);
         vices.set(edit::Vices::ByWeight);
         error.set(String::new());
         crate::drafts::forget_person(&tour_id.get_value());
@@ -972,6 +987,18 @@ pub fn PersonDialog(
                            prop:value=move || family.get()
                            on:input=move |ev| family.set(event_target_value(&ev)) />
                     <div class="tcn-hint">{t().dialogs.together_note}</div>
+                    // Nothing to settle "first" with for somebody whose money goes through
+                    // another person, or with nobody named.
+                    <Show when=move || !family.get().trim().is_empty() && parent.get().is_empty()>
+                        <div class="tcw-switches" style="margin-top:8px">
+                            <label class="tcn-switchline">
+                                <input type="checkbox" prop:checked=move || first.get()
+                                       on:change=move |ev| first_touched.set(Some(event_target_checked(&ev))) />
+                                {t().dialogs.together_first}
+                                <span class="tcn-hint">{t().dialogs.together_first_note}</span>
+                            </label>
+                        </div>
+                    </Show>
                 </div>
             </Show>
 

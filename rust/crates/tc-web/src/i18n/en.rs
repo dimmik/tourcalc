@@ -437,7 +437,11 @@ pub const TEXTS: Texts = Texts {
         more_options: " More options",
         together: "Together",
         together_placeholder: "e.g. the Smiths",
-        together_note: "People with the same text stand next to each other in the lists. Nothing else changes: what anybody pays or gets stays the same.",
+        together_note: "People with the same text stand next to each other in the lists.",
+        together_first: "First settle among themselves",
+        together_first_note: "— who pays whom is worked out inside first, and only what is left \
+            goes to the others. What each one owes does not change. One tick for everybody \
+            with this text.",
         split_chosen: "Split the chosen people",
         split_how: "How the chosen people share it",
         by_weight: "by weight",

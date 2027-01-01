@@ -91,7 +91,9 @@ mod tests {
     #[test]
     fn the_real_log_has_a_latest_entry() {
         let (day, entry) = latest(include_str!("changes.html")).expect("a dated entry");
-        assert!(day.ends_with("2026"), "{day}");
+        // A day, a month and a year - whichever year it is.
+        let year = day.rsplit(' ').next().unwrap_or_default();
+        assert!(year.len() == 4 && year.starts_with("20") && year.parse::<u16>().is_ok(), "{day}");
         assert!(entry.starts_with("<b>"), "{entry}");
     }
 }

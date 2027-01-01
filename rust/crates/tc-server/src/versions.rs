@@ -341,6 +341,15 @@ fn describe_people(old: &Tour, new: &Tour, out: &mut String) {
                 said(is.vices_set())
             ));
         }
+        if was.together_first() != is.together_first() {
+            let said = |on: bool| if on { "yes" } else { "no" };
+            out.push_str(&format!(
+                "{} Settles among their own first: {} -> {}; ",
+                was.name,
+                said(was.together_first()),
+                said(is.together_first())
+            ));
+        }
     }
 }
 
@@ -484,6 +493,18 @@ mod tests {
         tc_core::extras::set(&mut after.persons[0].extras, tc_core::extras::VICES, false.into());
         assert_eq!(describe_change(&before, &after).as_deref(), Some("Changed: P Vices: by weight -> no; "));
         assert_eq!(describe_change(&after, &before).as_deref(), Some("Changed: P Vices: no -> by weight; "));
+    }
+
+    /// So is settling among their own first: it changes who is asked to pay whom.
+    #[test]
+    fn settling_among_their_own_first_is_said() {
+        let before = tour(4400, 117_500);
+        let mut after = before.clone();
+        tc_core::extras::set(&mut after.persons[0].extras, tc_core::extras::TOGETHER_FIRST, true.into());
+        assert_eq!(
+            describe_change(&before, &after).as_deref(),
+            Some("Changed: P Settles among their own first: no -> yes; ")
+        );
     }
 
     fn with_menu(t: &Tour, edit: impl FnOnce(&mut tc_core::menu::Menu)) -> Tour {
