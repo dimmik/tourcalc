@@ -776,7 +776,8 @@ pub struct ListTexts {
     pub new_tour: &'static str,
     pub show_archived: &'static str,
     pub tour_name: &'static str,
-    pub tour_name_example: &'static str,
+    /// Given this year.
+    pub tour_name_example: fn(&str) -> String,
     pub tour_json: &'static str,
     pub tour_json_hint: &'static str,
     pub access_code: &'static str,

@@ -663,7 +663,7 @@ pub const TEXTS: Texts = Texts {
         new_tour: "+ Новый тур",
         show_archived: "Показывать архивные",
         tour_name: "Название тура",
-        tour_name_example: "Альпы 2026",
+        tour_name_example: |year| format!("Альпы {year}"),
         tour_json: "JSON тура (необязательно)",
         tour_json_hint: "вставьте выгруженный тур, чтобы начать с него",
         access_code: "Код доступа",

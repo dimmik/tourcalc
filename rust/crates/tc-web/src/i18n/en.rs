@@ -649,7 +649,7 @@ pub const TEXTS: Texts = Texts {
         new_tour: "+ New tour",
         show_archived: "Show archived",
         tour_name: "Tour name",
-        tour_name_example: "Alps 2026",
+        tour_name_example: |year| format!("Alps {year}"),
         tour_json: "Tour JSON (optional)",
         tour_json_hint: "paste an exported tour to start from it",
         access_code: "Access code",
