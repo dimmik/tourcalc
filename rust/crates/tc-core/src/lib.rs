@@ -22,6 +22,6 @@ pub use calc::{
     spent_on_expenses, split_family, suggest_settlement, will_pay, Balances, Breakdown, CalcError,
     Line, Options, PersonBalance, Transfer, MINIMUM_MEANINGFUL,
 };
-pub use domain::{extras, Currency, Extras, Kind, Person, Spending, Split, Tour};
+pub use domain::{extras, together_key, Currency, Extras, Kind, Person, Spending, Split, Tour};
 pub use ids::{CurrencyId, PersonId, SpendingId, TourId};
 pub use money::Cents;

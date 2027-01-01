@@ -415,7 +415,8 @@ pub fn TourListPage() -> impl IntoView {
                 <div class="tcn-form">
                     <div class="tcn-field">
                         <div class="tcn-field-label">{t().list.tour_name}</div>
-                        <input class="tcn-input" type="text" placeholder=t().list.tour_name_example
+                        <input class="tcn-input" type="text"
+                               placeholder=(t().list.tour_name_example)(crate::edit::today().get(..4).unwrap_or_default())
                                node_ref=name_box
                                prop:value=move || new_name.get()
                                on:input=move |ev| new_name.set(event_target_value(&ev)) />

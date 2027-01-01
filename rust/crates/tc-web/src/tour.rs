@@ -1648,23 +1648,15 @@ fn pretty_day(iso: &str) -> String {
     let (Some(y), Some(m), Some(d)) = (iso.get(0..4), iso.get(5..7), iso.get(8..10)) else {
         return iso.to_owned();
     };
-    let today = js_sys::Date::new_0();
-    let day_before = |back: f64| {
-        let d = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(
-            today.get_time() - back * 86_400_000.0,
-        ));
-        format!(
-            "{:04}-{:02}-{:02}",
-            d.get_full_year(),
-            d.get_month() + 1,
-            d.get_date()
-        )
-    };
+    let today = crate::edit::today();
     let day = &iso[..10.min(iso.len())];
-    if day == day_before(0.0) {
+    if day == today {
         return t().expenses.today.to_owned();
     }
-    if day == day_before(1.0) {
+    // By the calendar, not 24 hours back: the day the clocks change has 23 hours or 25, and
+    // around its midnight that was the day before yesterday, or still today.
+    let next = crate::menu::date_after(day, 1);
+    if next.is_some() && next == crate::menu::date_after(&today, 0) {
         return t().expenses.yesterday.to_owned();
     }
     let month = m
@@ -2848,6 +2840,21 @@ pub fn Avatar(name: String) -> impl IntoView {
         <span class="tcn-avatar tcn-avatar-sm" style=format!("background:{}", avatar_colour(&name))>
             {initials(&name)}
         </span>
+    }
+}
+
+#[cfg(test)]
+mod day_headings {
+    use super::*;
+
+    /// "Today" in tests is 16 October 2026 - see [`crate::edit::now`].
+    #[test]
+    fn the_two_nearest_days_are_named_by_the_calendar() {
+        assert_eq!(pretty_day("2026-10-16T00:10:00"), t().expenses.today);
+        assert_eq!(pretty_day("2026-10-15T23:50:00"), t().expenses.yesterday);
+        assert_eq!(pretty_day("2026-10-14"), format!("14 {} 2026", t().expenses.months[9]));
+        assert_eq!(pretty_day("2026-10-17"), format!("17 {} 2026", t().expenses.months[9]));
+        assert_eq!(pretty_day("2022-01-05"), format!("5 {} 2022", t().expenses.months[0]));
     }
 }
 

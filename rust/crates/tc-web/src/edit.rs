@@ -540,6 +540,10 @@ pub struct PersonDraft {
     /// one set since.
     #[serde(default)]
     pub vices: Option<Vices>,
+    /// "First settle among themselves", for everybody with the same "together". `None` -
+    /// nobody touched it: see [`together_first`] for what it then is.
+    #[serde(default)]
+    pub together_first: Option<bool>,
 }
 
 /// "Vices" as the person dialog sets it. See [`tc_core::Person::has_vices`].
@@ -561,13 +565,35 @@ impl Vices {
     }
 }
 
-/// The field the app keeps "together" in. Only ever a sort key: people sharing it are listed
-/// side by side (the app puts it in front of the name, `PersonNameWithFamily`). Nothing is
-/// drawn for it and the arithmetic does not read it - that is `GroupId`, a different thing.
-pub const FAMILY: &str = "FamilyId";
+/// The field the app keeps "together" in: people sharing it are listed side by side (the app
+/// puts it in front of the name, `PersonNameWithFamily`). The arithmetic reads it only where
+/// `TogetherFirst` is ticked - and that is not `GroupId`, a different thing.
+pub const FAMILY: &str = tc_core::extras::TOGETHER;
 
 pub fn family_of(p: &Person) -> String {
-    tc_core::extras::str_of(&p.extras, FAMILY).trim().to_owned()
+    p.together().unwrap_or_default()
+}
+
+/// Whether `who` with this "together" text settles with the others of it first, when the tick
+/// itself was not touched: as the others have it, so that somebody joining them is asked
+/// nothing; and with nobody else there, as `who` had it, so that a text can be retyped.
+pub fn together_first(tour: &Tour, who: Option<&PersonId>, text: &str) -> bool {
+    let text = tc_core::together_key(text);
+    if text.is_empty() {
+        return false;
+    }
+    let same = |p: &Person| p.together_key().as_ref() == Some(&text);
+    let me = who.and_then(|id| tour.person(id));
+    let mut others = tour
+        .persons
+        .iter()
+        .filter(|p| Some(&p.id) != who && same(p))
+        .peekable();
+    let mine = me.is_some_and(Person::together_first);
+    if others.peek().is_none() {
+        return mine;
+    }
+    others.any(Person::together_first) || (mine && me.is_some_and(same))
 }
 
 /// Where somebody who pays for themselves stands in a list: "together" first, then the name,
@@ -579,7 +605,7 @@ pub fn family_of(p: &Person) -> String {
 /// and Ёжик went to the end of the list here and nowhere near it there. Nothing short of a
 /// collation library matches .NET everywhere; this is the case the tours actually meet.
 pub fn order_key(p: &Person) -> String {
-    format!("{}{}", family_of(p), p.name).to_lowercase().replace('ё', "е")
+    tc_core::together_key(&format!("{}{}", family_of(p), p.name))
 }
 
 impl PersonDraft {
@@ -593,6 +619,7 @@ impl PersonDraft {
             editing: false,
             family: None,
             vices: None,
+            together_first: None,
         }
     }
 
@@ -605,6 +632,7 @@ impl PersonDraft {
             editing: true,
             family: Some(family_of(p)),
             vices: Some(Vices::of(p)),
+            together_first: None,
         }
     }
 
@@ -651,10 +679,28 @@ pub fn put_person(tour: &Tour, draft: &PersonDraft) -> Tour {
         }
     };
     if let Some(family) = &draft.family {
+        let text = family.trim();
+        let who = next.persons[person].id.clone();
+        let first = draft
+            .together_first
+            .unwrap_or_else(|| together_first(&next, Some(&who), text));
         let extras = &mut next.persons[person].extras;
-        match family.trim() {
+        match text {
             "" => tc_core::extras::remove(extras, FAMILY),
             text => tc_core::extras::set(extras, FAMILY, text.into()),
+        }
+        // One answer for all of them: kept on each, so that it outlives any one leaving.
+        let key = tc_core::extras::TOGETHER_FIRST;
+        let same = tc_core::together_key(text);
+        for p in &mut next.persons {
+            if p.id != who && (text.is_empty() || p.together_key().as_ref() != Some(&same)) {
+                continue;
+            }
+            if first && !text.is_empty() {
+                tc_core::extras::set(&mut p.extras, key, true.into());
+            } else {
+                tc_core::extras::remove(&mut p.extras, key);
+            }
         }
     }
     if let Some(vices) = draft.vices {
@@ -2017,10 +2063,75 @@ mod together_tests {
             "id": "zoe", "name": "Zoe", "weight": 80, "parent": null, "editing": true
         });
         let d: PersonDraft = serde_json::from_value(old).expect("an older draft");
-        assert_eq!(d.family, None);
+        assert_eq!((&d.family, d.together_first), (&None, None));
         let t = put_person(&tour(), &d);
         let zoe = t.person(&PersonId::new("zoe")).unwrap();
         assert_eq!((zoe.weight, family_of(zoe).as_str()), (80, "Smiths"));
+    }
+
+    fn first(t: &Tour, id: &str) -> bool {
+        t.person(&PersonId::new(id)).unwrap().together_first()
+    }
+
+    fn draft_of(t: &Tour, id: &str) -> PersonDraft {
+        PersonDraft::of(t.person(&PersonId::new(id)).unwrap())
+    }
+
+    /// Ticked in one form it holds for everybody with the text, and so does taking it off.
+    #[test]
+    fn the_tick_is_one_for_all_who_are_together() {
+        let mut d = draft_of(&tour(), "zoe");
+        d.together_first = Some(true);
+        let t = put_person(&tour(), &d);
+        assert!(first(&t, "zoe") && first(&t, "boris") && !first(&t, "anna"));
+        let mut d = draft_of(&t, "boris");
+        d.together_first = Some(false);
+        let t = put_person(&t, &d);
+        assert!(!first(&t, "zoe") && !first(&t, "boris"));
+        assert!(!t.to_json().unwrap().contains("TogetherFirst"), "gone, not written false");
+    }
+
+    /// A text typed in another case is the same text, as it is for the order of the lists.
+    #[test]
+    fn the_tick_does_not_mind_the_case() {
+        let mut d = draft_of(&tour(), "anna");
+        d.family = Some("smiths".into());
+        d.together_first = Some(true);
+        let t = put_person(&tour(), &d);
+        assert!(first(&t, "anna") && first(&t, "zoe") && first(&t, "boris"));
+        assert!(together_first(&t, None, " SMITHS"));
+    }
+
+    /// Nobody touched the tick: a new weight leaves it, whoever joins takes it over, and
+    /// whoever leaves does not carry it into another family.
+    #[test]
+    fn an_untouched_tick_follows_the_text() {
+        let mut d = draft_of(&tour(), "zoe");
+        d.together_first = Some(true);
+        let t = put_person(&tour(), &d);
+
+        let mut d = draft_of(&t, "boris");
+        d.weight = 50;
+        let t = put_person(&t, &d);
+        assert!(first(&t, "zoe") && first(&t, "boris"));
+
+        let mut d = draft_of(&t, "anna");
+        d.family = Some("Smiths".into());
+        let t = put_person(&t, &d);
+        assert!(first(&t, "anna"));
+
+        let mut d = draft_of(&t, "vera");
+        d.family = Some("Browns".into());
+        let t = put_person(&t, &d);
+        let mut d = draft_of(&t, "anna");
+        d.family = Some("Browns".into());
+        let t = put_person(&t, &d);
+        assert!(!first(&t, "anna") && !first(&t, "vera") && first(&t, "zoe"));
+
+        let mut d = draft_of(&t, "zoe");
+        d.family = Some(String::new());
+        let t = put_person(&t, &d);
+        assert!(!first(&t, "zoe") && first(&t, "boris"));
     }
 
     /// "Vices" set, then back to "by weight": stored as a bool, then gone - not left as

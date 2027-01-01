@@ -776,7 +776,8 @@ pub struct ListTexts {
     pub new_tour: &'static str,
     pub show_archived: &'static str,
     pub tour_name: &'static str,
-    pub tour_name_example: &'static str,
+    /// Given this year.
+    pub tour_name_example: fn(&str) -> String,
     pub tour_json: &'static str,
     pub tour_json_hint: &'static str,
     pub access_code: &'static str,
@@ -922,10 +923,13 @@ pub struct DialogTexts {
     pub date: &'static str,
     pub date_note: &'static str,
     pub more_options: &'static str,
-    /// A person's "together": a sort key only, see `edit::FAMILY`.
+    /// A person's "together", see `edit::FAMILY`.
     pub together: &'static str,
     pub together_placeholder: &'static str,
     pub together_note: &'static str,
+    /// The tick under it: they settle among themselves before anybody else.
+    pub together_first: &'static str,
+    pub together_first_note: &'static str,
     pub split_chosen: &'static str,
     pub split_how: &'static str,
     pub by_weight: &'static str,

@@ -437,7 +437,11 @@ pub const TEXTS: Texts = Texts {
         more_options: " More options",
         together: "Together",
         together_placeholder: "e.g. the Smiths",
-        together_note: "People with the same text stand next to each other in the lists. Nothing else changes: what anybody pays or gets stays the same.",
+        together_note: "People with the same text stand next to each other in the lists.",
+        together_first: "First settle among themselves",
+        together_first_note: "— who pays whom is worked out inside first, and only what is left \
+            goes to the others. What each one owes does not change. One tick for everybody \
+            with this text.",
         split_chosen: "Split the chosen people",
         split_how: "How the chosen people share it",
         by_weight: "by weight",
@@ -645,7 +649,7 @@ pub const TEXTS: Texts = Texts {
         new_tour: "+ New tour",
         show_archived: "Show archived",
         tour_name: "Tour name",
-        tour_name_example: "Alps 2026",
+        tour_name_example: |year| format!("Alps {year}"),
         tour_json: "Tour JSON (optional)",
         tour_json_hint: "paste an exported tour to start from it",
         access_code: "Access code",

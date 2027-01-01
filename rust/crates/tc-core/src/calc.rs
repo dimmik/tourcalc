@@ -325,12 +325,15 @@ const MAX_ITERATIONS: usize = 500;
 
 /// Works out the payments that square everyone up.
 ///
-/// Two passes, in this order, because the C# implementation does the same and the two have
-/// to agree payment for payment:
+/// Three steps, in this order. The first and the last are the C# implementation's, and for a
+/// tour without the second they have to agree with it payment for payment:
 ///
 /// 1. **Families.** Anyone paid for by somebody else settles with their payer first, so a
 ///    family shows up as one payment instead of four.
-/// 2. **Cross payments.** Repeatedly take the deepest creditor and the largest debtor and
+/// 2. **"Together" first**, where it is ticked. People of one "Together" - a couple with
+///    separate budgets - pay each other as far as their balances allow, and only what is
+///    left goes to the others. See [`pick_together`].
+/// 3. **Cross payments.** Repeatedly take the deepest creditor and the largest debtor and
 ///    move as much as fits between them. That zeroes at least one of the two, so the
 ///    problem shrinks every round.
 ///
@@ -357,7 +360,9 @@ pub fn suggest_settlement(tour: &Tour) -> Result<Vec<Transfer>, CalcError> {
     for _ in 0..=MAX_ITERATIONS {
         let balances = calculate_over(tour, &with_planned(tour, &planned));
 
-        let Some((creditor, debtor)) = pick_pair(tour, &balances) else {
+        let Some((creditor, debtor)) =
+            pick_together(tour, &balances).or_else(|| pick_pair(tour, &balances))
+        else {
             return Ok(planned.iter().map(Transfer::of).collect());
         };
 
@@ -624,6 +629,37 @@ pub fn split_family(transfers: &[Transfer]) -> (Vec<&Transfer>, Vec<&Transfer>) 
     transfers
         .iter()
         .partition(|t| t.description.starts_with("Family"))
+}
+
+/// The next payment inside a "Together" that settles among itself first, or `None` when no
+/// such pair is left: nothing is ticked, or everybody in it is on the same side.
+///
+/// Off unless ticked. "Together" had only ever been the order of the lists, and among the
+/// tours of 2026 it would have changed what five of them propose - two of those to more
+/// payments than before.
+fn pick_together<'a>(
+    tour: &Tour,
+    balances: &'a Balances,
+) -> Option<(&'a PersonBalance, &'a PersonBalance)> {
+    let ticked: Vec<String> = tour
+        .persons
+        .iter()
+        .filter(|p| p.together_first())
+        .filter_map(Person::together_key)
+        .collect();
+    if ticked.is_empty() {
+        return None;
+    }
+    let of = |b: &PersonBalance| {
+        tour.person(&b.person)
+            .and_then(Person::together_key)
+            .filter(|text| ticked.contains(text))
+    };
+    balances.creditors().find_map(|creditor| {
+        let text = of(creditor)?;
+        let debtor = balances.debtors().find(|b| of(b).as_ref() == Some(&text))?;
+        Some((creditor, debtor))
+    })
 }
 
 /// Chooses who pays whom next, or `None` when nobody owes anybody.
@@ -929,5 +965,132 @@ mod which_side_of_the_settlement {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod together_first {
+    use super::*;
+    use crate::extras;
+
+    /// A couple with separate budgets, and two others. As on a real trip: Pavel owes a little
+    /// more than Sasha, so by size alone it is Pavel who is sent to Valya, and Sasha to Dima.
+    fn tour(ticked: &[&str], paid: &[(&str, i64)]) -> Tour {
+        let person = |id: &str, together: &str| {
+            let mut p = serde_json::json!({"GUID": id, "Name": id, "Weight": 100});
+            if !together.is_empty() {
+                p["FamilyId"] = together.into();
+            }
+            if ticked.contains(&id) {
+                p["TogetherFirst"] = true.into();
+            }
+            p
+        };
+        let currency = serde_json::json!({"Id": "RSD", "Name": "RSD", "CurrencyRate": 100});
+        let spendings: Vec<_> = paid
+            .iter()
+            .enumerate()
+            .map(|(i, (who, amount))| {
+                serde_json::json!({
+                    "GUID": format!("s{i}"), "Description": "x", "Type": "Common",
+                    "AmountInCents": amount, "FromGuid": who, "ToAll": true, "ToGuid": [],
+                    "Currency": currency
+                })
+            })
+            .collect();
+        let json = serde_json::json!({
+            "Id": "t", "Name": "t", "Currencies": [currency], "TourCurrencyId": "RSD",
+            "Persons": [
+                person("dima", ""), person("sasha", "Ivanovs"),
+                person("valya", " Ivanovs "), person("pavel", "")
+            ],
+            "Spendings": spendings
+        });
+        Tour::from_json(&json.to_string()).expect("tour")
+    }
+
+    /// Shares of 100 000: dima +46 000, valya +84 000, sasha -64 000, pavel -66 000.
+    const TRIP: [(&str, i64); 4] =
+        [("dima", 146_000), ("valya", 184_000), ("sasha", 36_000), ("pavel", 34_000)];
+
+    fn payments(t: &Tour) -> Vec<(String, String, i64)> {
+        suggest_settlement(t)
+            .expect("a settlement")
+            .iter()
+            .map(|x| (x.from.as_str().to_owned(), x.to.as_str().to_owned(), x.amount.0))
+            .collect()
+    }
+
+    fn pay(from: &str, to: &str, amount: i64) -> (String, String, i64) {
+        (from.to_owned(), to.to_owned(), amount)
+    }
+
+    /// The text alone is the order of a list, as it always was.
+    #[test]
+    fn unticked_changes_nothing() {
+        assert_eq!(
+            payments(&tour(&[], &TRIP)),
+            [pay("pavel", "valya", 66_000), pay("sasha", "dima", 46_000), pay("sasha", "valya", 18_000)]
+        );
+    }
+
+    /// Ticked on either of them, or on both: one answer, and nobody is left owing.
+    #[test]
+    fn a_couple_pays_each_other_before_the_rest() {
+        for ticked in [&["sasha"][..], &["valya"], &["sasha", "valya"]] {
+            let t = tour(ticked, &TRIP);
+            assert_eq!(
+                payments(&t),
+                [pay("sasha", "valya", 64_000), pay("pavel", "dima", 46_000), pay("pavel", "valya", 20_000)],
+                "{ticked:?}"
+            );
+            let left = balances_after(&t, &suggest_settlement(&t).unwrap());
+            assert_eq!(left.total_abs_debt(), Cents::ZERO);
+        }
+    }
+
+    /// Both owe, or both are owed: there is nothing to settle between them, and nobody is
+    /// made to carry the other's money.
+    #[test]
+    fn on_the_same_side_they_settle_as_everybody_does() {
+        let both_owe = [("dima", 300_000), ("pavel", 100_000)];
+        assert_eq!(payments(&tour(&["sasha"], &both_owe)), payments(&tour(&[], &both_owe)));
+        let both_owed = [("sasha", 210_000), ("valya", 190_000)];
+        assert_eq!(payments(&tour(&["sasha"], &both_owed)), payments(&tour(&[], &both_owed)));
+    }
+
+    /// The lists put "Ивановы" and "ивановы" side by side, so they settle as one too.
+    #[test]
+    fn the_same_text_in_another_case_is_the_same() {
+        let mut t = tour(&["sasha"], &TRIP);
+        for (id, text) in [("sasha", "Семёновы"), ("valya", "семеновы ")] {
+            let p = t.persons.iter_mut().find(|p| p.id.as_str() == id).unwrap();
+            extras::set(&mut p.extras, extras::TOGETHER, text.into());
+        }
+        assert_eq!(payments(&t)[0], pay("sasha", "valya", 64_000));
+    }
+
+    /// Ticked with no text, which an edit made elsewhere could leave: nobody is "together"
+    /// with everybody else who has none.
+    #[test]
+    fn a_tick_without_a_text_means_nothing() {
+        assert_eq!(payments(&tour(&["dima", "pavel"], &TRIP)), payments(&tour(&[], &TRIP)));
+    }
+
+    /// Whoever they pay for still settles through them, before the couple does.
+    #[test]
+    fn children_go_through_their_parent_first() {
+        let mut t = tour(&["valya"], &TRIP);
+        let mut kid = t.persons[0].clone();
+        kid.id = PersonId::new("kid");
+        kid.name = "kid".into();
+        kid.parent = Some(PersonId::new("sasha"));
+        t.persons.push(kid);
+        let all = suggest_settlement(&t).expect("a settlement");
+        let (family, between) = split_family(&all);
+        assert_eq!(family.len(), 1);
+        // 80 000 each now: sasha -44 000 and the kid's -80 000; valya +104 000.
+        assert_eq!((between[0].from.as_str(), between[0].to.as_str(), between[0].amount), ("sasha", "valya", Cents(104_000)));
+        assert!(balances_after(&t, &all).total_abs_debt() <= Cents(MINIMUM_MEANINGFUL));
     }
 }

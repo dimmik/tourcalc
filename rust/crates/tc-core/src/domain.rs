@@ -83,6 +83,24 @@ impl Person {
         }
     }
 
+    /// The "Together" text, `None` when there is none. Not [`Person::group`], which nobody
+    /// can set here and which means the opposite: a group is paid *last* among its own.
+    pub fn together(&self) -> Option<String> {
+        let text = extras::str_of(&self.extras, extras::TOGETHER);
+        let text = text.trim();
+        (!text.is_empty()).then(|| text.to_owned())
+    }
+
+    /// [`Person::together`] as it is compared: see [`together_key`].
+    pub fn together_key(&self) -> Option<String> {
+        self.together().map(|text| together_key(&text))
+    }
+
+    /// Whether this one says that their "Together" settles among themselves first.
+    pub fn together_first(&self) -> bool {
+        extras::bool_of(&self.extras, extras::TOGETHER_FIRST)
+    }
+
     /// "Vices" as set by hand: `Some(true)` - in on the grown-ups' things (wine, beer),
     /// `Some(false)` - out of them, `None` - by weight, the default. See
     /// [`Person::has_vices`].
@@ -854,6 +872,12 @@ impl From<&Tour> for wire::Tour {
     }
 }
 
+/// A text as the lists compare it: "Ивановы" and "ивановы" are one, and so are "Ё" and "Е".
+/// Two people listed side by side for their "Together" have to settle together too.
+pub fn together_key(text: &str) -> String {
+    text.trim().to_lowercase().replace('ё', "е")
+}
+
 /// The fields that ride through [`Extras`] rather than being modelled here.
 ///
 /// `IsArchived`, `StateGUID`, `DateVersioned` and the rest are about storage, access and
@@ -886,6 +910,12 @@ pub mod extras {
     pub const DURATION: &str = "Duration";
     /// On a person: "Vices" set by hand, a bool; none - by weight. See `Person::has_vices`.
     pub const VICES: &str = "Vices";
+    /// On a person: "Together", free text. People with the same one are listed side by side,
+    /// and settle among themselves first if [`TOGETHER_FIRST`] says so. See `Person::together`.
+    pub const TOGETHER: &str = "FamilyId";
+    /// On a person: those with the same "Together" settle among themselves before anybody
+    /// else, a bool. One of them having it is enough for all. See `calc::suggest_settlement`.
+    pub const TOGETHER_FIRST: &str = "TogetherFirst";
     /// On a currency: its amounts are hundredths, shown with a decimal part. See `units`.
     pub const WITH_CENTS: &str = "WithCents";
 
